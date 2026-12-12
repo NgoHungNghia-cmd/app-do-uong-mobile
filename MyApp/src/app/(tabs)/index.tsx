@@ -16,8 +16,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import DrinkCard, { DrinkItem, DrinkOptionsSelection } from '../../components/DrinkCard';
 import OrderCheckoutModal, { DeliveryInfo } from '../../components/OrderCheckoutModal';
 
-const API_URL = 'http://192.168.1.4:5000/api';
-const SERVER_BASE_URL = 'http://192.168.1.4:5000';
+import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
 const CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
 // Đổi đường dẫn cho đúng vị trí thư mục drink-images của bạn
 const FALLBACK_BANNER_IMAGE = require('../../components/drink-images/tradaocamsa.png');

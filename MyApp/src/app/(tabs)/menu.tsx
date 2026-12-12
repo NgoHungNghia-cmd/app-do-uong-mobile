@@ -26,8 +26,7 @@ import OrderCheckoutModal, { DeliveryInfo } from '../../components/OrderCheckout
 // ============================================================================
 // 2. CẤU HÌNH API & DANH MỤC MÓN
 // ============================================================================
-const API_URL = 'http://192.168.1.4:5000/api';
-const SERVER_BASE_URL = 'http://192.168.1.4:5000';
+import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
 const CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
 // --- HẾT PHẦN 2 ---
 

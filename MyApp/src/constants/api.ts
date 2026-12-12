@@ -1,5 +1,7 @@
-// Chỉ sửa số IP bên trong dấu nháy đơn của LAN_IP
-const LAN_IP = '192.168.1.4';
+// Khi chạy mạng nội bộ (Wi-Fi / LAN): đổi IP bên dưới nếu IP máy đổi
+// Khi đưa lên Render: đổi thành link Render (ví dụ 'https://ten-service-cua-ban.onrender.com')
+export const BASE_URL = 'http://192.168.1.4:5000';
 
-// Dòng này giữ nguyên, nó sẽ tự ghép thành: http://192.168.1.25:5000/api
-export const API_BASE_URL = `http://${LAN_IP}:5000/api`;
+// Giữ tên API_BASE_URL để các file cũ import không bị báo lỗi
+export const API_BASE_URL = `${BASE_URL}/api`;
+export const API_URL = API_BASE_URL;

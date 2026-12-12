@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import DrinkReviews from './DrinkReviews';
 import { ORDER_IMAGE_MAP } from '../app/(tabs)/orders';
+import { BASE_URL } from '../constants/api';
 // // ==========================================================================
 
 // // ==========================================================================
@@ -148,7 +149,7 @@ export default function DrinkCard({
   isAdmin: isAdminProp,
   currentUser,
   token,
-  apiBaseUrl = 'http://192.168.1.4:5000',
+  apiBaseUrl = BASE_URL,
   onOrderPress,
   onAddToCart,
   onEdit,

@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../contexts/AuthContext';
 
-const API_URL = 'http://192.168.1.4:5000/api';
+import { API_BASE_URL } from '../../constants/api';
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
@@ -141,7 +141,7 @@ export default function AccountScreen() {
         return;
       }
 
-      const res = await fetch(`${API_URL}${endpoint}`, {
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

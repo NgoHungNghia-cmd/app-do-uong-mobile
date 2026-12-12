@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { DrinkItem } from '../../components/DrinkCard';
 
-const API_URL = 'http://192.168.1.4:5000/api';
+import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
 
 // Số ngày giữ đơn đã giao / đã hủy trên danh sách mặc định trước khi tự ẩn (lưu trữ)
 const ARCHIVE_AFTER_DAYS = 30;

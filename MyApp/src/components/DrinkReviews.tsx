@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { BASE_URL } from '../constants/api';
 
 export interface ReviewItem {
   _id: string;
@@ -30,7 +31,7 @@ interface DrinkReviewsProps {
 
 export default function DrinkReviews({
   drinkId,
-  apiBaseUrl = 'http://192.168.1.44:5000',
+  apiBaseUrl = BASE_URL,
   currentUser,
   token,
 }: DrinkReviewsProps) {
