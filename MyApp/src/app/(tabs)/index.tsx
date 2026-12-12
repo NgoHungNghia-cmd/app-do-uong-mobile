@@ -6,45 +6,30 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCart } from '../../contexts/CartContext';
 import DrinkCard, { DrinkItem, DrinkOptionsSelection } from '../../components/DrinkCard';
-import OrderCheckoutModal, { DeliveryInfo } from '../../components/OrderCheckoutModal';
 
 import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
 const CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
 // Đổi đường dẫn cho đúng vị trí thư mục drink-images của bạn
 const FALLBACK_BANNER_IMAGE = require('../../components/drink-images/tradaocamsa.png');
 
-function resolveImageUri(raw?: string) {
-  if (!raw) return undefined;
-  if (raw.startsWith('http') || raw.startsWith('data:') || raw.startsWith('file:')) {
-    return raw;
-  }
-  return `${SERVER_BASE_URL}/uploads/${raw}`;
-}
-
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const { totalItems, addToCart } = useCart();
   const isAdmin = user?.role?.toString().trim().toLowerCase() === 'admin';
 
   const [drinks, setDrinks] = useState<DrinkItem[]>([]);
   const [selectedCat, setSelectedCat] = useState('Tất cả');
   const [search, setSearch] = useState('');
-
-  const [pendingOrder, setPendingOrder] = useState<{
-    item: DrinkItem;
-    qty: number;
-    options?: DrinkOptionsSelection;
-  } | null>(null);
-  const [placingOrder, setPlacingOrder] = useState(false);
 
   useEffect(() => {
     fetch(`${API_URL}/drinks`)
@@ -58,97 +43,41 @@ export default function HomeScreen() {
   }, []);
 
   const bannerImageUri = useMemo(() => {
-  const matched = drinks.find((d) => {
-    const n = (d.name || '').toLowerCase();
-    return n.includes('đào') || n.includes('dao');
-  });
-  const raw = matched?.image || matched?.imageUrl;
-  if (!raw) return FALLBACK_BANNER_IMAGE;
-  if (raw.startsWith('http') || raw.startsWith('data:') || raw.startsWith('file:')) {
-    return { uri: raw };
-  }
-  return { uri: `${SERVER_BASE_URL}/uploads/${raw}` };
-}, [drinks]);
+    const matched = drinks.find((d) => {
+      const n = (d.name || '').toLowerCase();
+      return n.includes('đào') || n.includes('dao');
+    });
+    const raw = matched?.image || matched?.imageUrl;
+    if (!raw) return FALLBACK_BANNER_IMAGE;
+    if (raw.startsWith('http') || raw.startsWith('data:') || raw.startsWith('file:')) {
+      return { uri: raw };
+    }
+    return { uri: `${SERVER_BASE_URL}/uploads/${raw}` };
+  }, [drinks]);
 
   const handleOrder = (
     item: DrinkItem,
     qty = 1,
     options?: DrinkOptionsSelection
   ) => {
-    if (!user) {
-      Alert.alert(
-        'Cần đăng nhập',
-        'Khách chỉ được xem menu. Vui lòng đăng ký hoặc đăng nhập để đặt mua.',
-        [
-          { text: 'Hủy', style: 'cancel' },
-          { text: 'Đăng nhập', onPress: () => router.push('/auth' as any) },
-        ]
-      );
-      return;
-    }
-
-    setPendingOrder({ item, qty, options });
-  };
-
-  const submitOrderWithDelivery = async (deliveryInfo: DeliveryInfo) => {
-    if (!pendingOrder || !user) return;
-    const { item, qty, options } = pendingOrder;
     const quantity = Math.max(1, Number(qty) || 1);
-    const unitPrice = options?.unitPrice ?? Number(item.price || 0);
-    const totalAmount = options?.totalPrice ?? unitPrice * quantity;
-    const itemImage = item.image || item.imageUrl || '';
+    const basePrice = Number(item.price || 0);
+    const unitPrice = options?.unitPrice ?? basePrice;
+    const extraPrice = Math.max(0, unitPrice - basePrice);
 
-    const optionSummary = options
-      ? ` [${options.size}, ${options.sweetness}, ${options.ice}${
-          options.toppings.length ? ', topping: ' + options.toppings.join(', ') : ''
-        }]`
-      : '';
+    addToCart({
+      drinkId: String(item._id || item.id || item.name),
+      name: item.name,
+      image: item.image || item.imageUrl || '',
+      basePrice,
+      extraPrice,
+      size: options?.size || 'M',
+      sweetness: options?.sweetness || 'Vừa',
+      ice: options?.ice || 'Đá thường',
+      quantity,
+    });
 
-    try {
-      setPlacingOrder(true);
-      const res = await fetch(`${API_URL}/orders`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${user.token}`,
-        },
-        body: JSON.stringify({
-          status: 'Đang xử lý',
-          recipientName: deliveryInfo.recipientName,
-          phone: deliveryInfo.phone,
-          address: deliveryInfo.address,
-          deliveryInfo: {
-            recipientName: deliveryInfo.recipientName,
-            phone: deliveryInfo.phone,
-            address: deliveryInfo.address,
-            note: deliveryInfo.note || '',
-          },
-          items: [
-            {
-              drinkId: item._id || item.id,
-              drinkName: `${item.name}${optionSummary}`,
-              image: itemImage,
-              quantity,
-              price: unitPrice,
-              options,
-            },
-          ],
-          totalAmount,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Không thể đặt hàng');
-
-      setPendingOrder(null);
-      Alert.alert(
-        'Đã ghi nhận đơn hàng',
-        `Đơn ${data.orderCode || ''} cho ${deliveryInfo.recipientName} đang xử lý và sẽ giao tới: ${deliveryInfo.address} (${deliveryInfo.phone}).`
-      );
-    } catch (err: any) {
-      Alert.alert('Lỗi đặt hàng', err?.message || 'Có lỗi xảy ra');
-    } finally {
-      setPlacingOrder(false);
-    }
+    router.push('/cart' as any);
   };
 
   const featured = useMemo(
@@ -181,9 +110,14 @@ export default function HomeScreen() {
           </View>
           <TouchableOpacity
             style={styles.cartBtn}
-            onPress={() => router.push('/(tabs)/orders' as any)}
+            onPress={() => router.push('/cart' as any)}
           >
             <Ionicons name="bag-outline" size={20} color="#173324" />
+            {totalItems > 0 ? (
+              <View style={styles.cartBadge}>
+                <Text style={styles.cartBadgeText}>{totalItems}</Text>
+              </View>
+            ) : null}
           </TouchableOpacity>
         </View>
 
@@ -268,21 +202,6 @@ export default function HomeScreen() {
           ))}
         </View>
       </ScrollView>
-
-      <OrderCheckoutModal
-        visible={Boolean(pendingOrder)}
-        drink={pendingOrder?.item || null}
-        qty={pendingOrder?.qty || 1}
-        options={pendingOrder?.options}
-        defaultInfo={{
-          recipientName: user?.name || '',
-          phone: (user as any)?.phone || '',
-          address: user?.address || '',
-        }}
-        submitting={placingOrder}
-        onClose={() => setPendingOrder(null)}
-        onConfirmOrder={submitOrderWithDelivery}
-      />
     </SafeAreaView>
   );
 }
@@ -316,6 +235,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EAE6DD',
   },
+  cartBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#D8F275',
+    borderWidth: 1,
+    borderColor: '#173324',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  cartBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#173324',
+  },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -328,19 +266,19 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   searchInput: { flex: 1, marginLeft: 8, fontSize: 14, color: '#173324' },
-  
+
   banner: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  backgroundColor: '#DDF268',
-  borderRadius: 24,
-  paddingVertical: 18,
-  paddingLeft: 18,
-  paddingRight: 12,
-  marginBottom: 18,
-  overflow: 'hidden',
-},
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#DDF268',
+    borderRadius: 24,
+    paddingVertical: 18,
+    paddingLeft: 18,
+    paddingRight: 12,
+    marginBottom: 18,
+    overflow: 'hidden',
+  },
 
   bannerContent: { flex: 1, paddingRight: 10 },
   bannerTag: {
@@ -374,13 +312,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#DDF268',
   },
-  
+
   bannerImg: {
-  width: 116,
-  height: 148,
-  borderRadius: 18,
-  backgroundColor: '#DDF268',
-},
+    width: 116,
+    height: 148,
+    borderRadius: 18,
+    backgroundColor: '#DDF268',
+  },
 
   catRow: {
     flexDirection: 'row',

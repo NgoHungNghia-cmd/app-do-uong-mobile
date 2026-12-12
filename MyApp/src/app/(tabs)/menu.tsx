@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCart } from '../../contexts/CartContext';
 import DrinkCard, { DrinkItem, DrinkOptionsSelection } from '../../components/DrinkCard';
 import OrderCheckoutModal, { DeliveryInfo } from '../../components/OrderCheckoutModal';
 // --- HẾT PHẦN 1 ---
@@ -32,11 +33,12 @@ const CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
 
 export default function MenuScreen() {
   // ==========================================================================
-  // 3. LẤY THÔNG TIN MÀN HÌNH, ROUTER & QUYỀN NGƯỜI DÙNG (ADMIN / KHÁCH)
+  // 3. LẤY THÔNG TIN MÀN HÌNH, ROUTER, GIỎ HÀNG & QUYỀN NGƯỜI DÙNG
   // ==========================================================================
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const { totalItems, addToCart } = useCart();
   const isAdmin = user?.role?.toString().trim().toLowerCase() === 'admin';
   // --- HẾT PHẦN 3 ---
 
@@ -307,26 +309,38 @@ export default function MenuScreen() {
   // --- HẾT PHẦN 10 ---
 
   // ==========================================================================
-  // 11. KIỂM TRA ĐĂNG NHẬP & GỬI ĐƠN HÀNG KÈM THÔNG TIN GIAO HÀNG
+  // 11. THÊM MÓN VÀO GIỎ HÀNG & GỬI ĐƠN HÀNG KÈM THÔNG TIN GIAO HÀNG
   // ==========================================================================
   const handleOrder = (
     item: DrinkItem,
     qty = 1,
     options?: DrinkOptionsSelection
   ) => {
-    if (!user) {
-      Alert.alert(
-        'Cần đăng nhập',
-        'Khách chỉ được xem menu. Vui lòng đăng ký hoặc đăng nhập để đặt mua.',
-        [
-          { text: 'Hủy', style: 'cancel' },
-          { text: 'Đăng nhập', onPress: () => router.push('/auth' as any) },
-        ]
-      );
-      return;
-    }
+    const quantity = Math.max(1, Number(qty) || 1);
+    const basePrice = Number(item.price || 0);
+    const unitPrice = options?.unitPrice ?? basePrice;
+    const extraPrice = Math.max(0, unitPrice - basePrice);
 
-    setPendingOrder({ item, qty, options });
+    addToCart({
+      drinkId: String(item._id || item.id || item.name),
+      name: item.name,
+      image: item.image || item.imageUrl || '',
+      basePrice,
+      extraPrice,
+      size: options?.size || 'M',
+      sweetness: options?.sweetness || 'Vừa',
+      ice: options?.ice || 'Đá thường',
+      quantity,
+    });
+
+    Alert.alert(
+      'Đã thêm vào giỏ hàng',
+      `${quantity}x ${item.name} đã được thêm vào giỏ.`,
+      [
+        { text: 'Xem tiếp', style: 'cancel' },
+        { text: 'Mở giỏ hàng', onPress: () => router.push('/cart' as any) },
+      ]
+    );
   };
 
   const submitOrderWithDelivery = async (deliveryInfo: DeliveryInfo) => {
@@ -424,7 +438,7 @@ export default function MenuScreen() {
         }
       >
         {/* ====================================================================
-            13. HEADER THỰC ĐƠN & NÚT "+ THÊM MÓN" CHO ADMIN
+            13. HEADER THỰC ĐƠN, NÚT GIỎ HÀNG & NÚT "+ THÊM MÓN" CHO ADMIN
            ==================================================================== */}
         <View style={styles.topRow}>
           <View>
@@ -432,11 +446,24 @@ export default function MenuScreen() {
             <Text style={styles.title}>Thực đơn</Text>
             <Text style={styles.subTitle}>Chọn một ly cho ngày thêm vui.</Text>
           </View>
-          {isAdmin ? (
-            <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
-              <Text style={styles.addBtnText}>+ Thêm món</Text>
+
+          <View style={styles.headerRightRow}>
+            <TouchableOpacity
+              style={styles.cartBtn}
+              onPress={() => router.push('/cart' as any)}
+            >
+              <Ionicons name="bag-handle-outline" size={17} color="#183526" />
+              <Text style={styles.cartBtnText}>
+                Giỏ{totalItems > 0 ? ` (${totalItems})` : ''}
+              </Text>
             </TouchableOpacity>
-          ) : null}
+
+            {isAdmin ? (
+              <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
+                <Text style={styles.addBtnText}>+ Thêm món</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
         {/* --- HẾT PHẦN 13 --- */}
 
@@ -709,12 +736,27 @@ const styles = StyleSheet.create({
   kicker: { fontSize: 11, fontWeight: '700', color: '#7A827B', letterSpacing: 0.6 },
   title: { fontSize: 28, fontWeight: '800', color: '#173324', marginTop: 2 },
   subTitle: { fontSize: 13, color: '#636B65', marginTop: 2 },
+  headerRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  cartBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#D8F275',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  cartBtnText: { color: '#183526', fontWeight: '700', fontSize: 13 },
   addBtn: {
     backgroundColor: '#173324',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 14,
-    marginTop: 6,
   },
   addBtnText: { color: '#DDF268', fontWeight: '700', fontSize: 13 },
   searchBar: {
