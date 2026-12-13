@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,9 +7,9 @@ import {
   StyleSheet,
   Image,
   RefreshControl,
-  Alert,
   Modal,
   TextInput,
+  Animated,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,17 +18,15 @@ import { DrinkItem } from '../../components/DrinkCard';
 
 import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
 
-// Số ngày giữ đơn đã giao / đã hủy trên danh sách mặc định trước khi tự ẩn (lưu trữ)
 const ARCHIVE_AFTER_DAYS = 30;
 
-// Ánh xạ tên file ảnh cục bộ nếu có đặt file trong thư mục dự án
 export const ORDER_IMAGE_MAP: Record<string, any> = {
   // matcha
   'matcha.jpg': require('../../components/drink-images/matcha.jpg'),
   'matcha1.jpg': require('../../components/drink-images/matcha1.jpg'),
   'matcha2.jpg': require('../../components/drink-images/matcha2.jpg'),
 
-  //cafe
+  // cafe
   'cafe.jpg': require('../../components/drink-images/cafe.jpg'),
   'cafe1.jpg': require('../../components/drink-images/cafe1.jpg'),
   'cafe2.jpg': require('../../components/drink-images/cafe2.jpg'),
@@ -43,7 +41,6 @@ export const ORDER_IMAGE_MAP: Record<string, any> = {
   'bacxiu.jpg': require('../../components/drink-images/bacxiu.jpg'),
   'bacxiu1.jpg': require('../../components/drink-images/bacxiu1.jpg'),
   'bacxiu2.jpg': require('../../components/drink-images/bacxiu2.jpg'),
-
 };
 
 const DEFAULT_APOLOGY_TEMPLATES = [
@@ -54,6 +51,16 @@ const DEFAULT_APOLOGY_TEMPLATES = [
 ];
 
 type FilterTab = 'all' | 'processing' | 'delivered' | 'cancelled';
+
+type MatMoDialogState = {
+  visible: boolean;
+  tag: string;
+  title: string;
+  message: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  iconBg: string;
+  buttons: { text: string; variant?: 'primary' | 'secondary'; onPress?: () => void }[];
+};
 
 interface OrderDetailPreview {
   code: string;
@@ -69,7 +76,11 @@ interface OrderDetailPreview {
   cancelReason: string;
 }
 
-function resolveOrderItemImage(rawImg?: string, drinkName = '', drinksCatalog: DrinkItem[] = []) {
+export function resolveOrderItemImage(
+  rawImg?: string,
+  drinkName = '',
+  drinksCatalog: DrinkItem[] = []
+) {
   const foundDrink = drinksCatalog.find((d) => {
     const cleanDrinkName = (d.name || '').toLowerCase().trim();
     return cleanDrinkName && drinkName.toLowerCase().includes(cleanDrinkName);
@@ -142,7 +153,48 @@ export default function OrdersScreen() {
   const [cancelNote, setCancelNote] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const [dialog, setDialog] = useState<MatMoDialogState>({
+    visible: false,
+    tag: 'ĐƠN HÀNG',
+    title: '',
+    message: '',
+    icon: 'receipt-outline',
+    iconBg: '#DDF268',
+    buttons: [],
+  });
+
+  const [toastText, setToastText] = useState('');
+  const toastAnim = useRef(new Animated.Value(70)).current;
+
+  const showBottomToast = (msg: string) => {
+    setToastText(msg);
+    Animated.timing(toastAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+
+    setTimeout(() => {
+      Animated.timing(toastAnim, {
+        toValue: 70,
+        duration: 200,
+        useNativeDriver: true,
+      }).start(() => setToastText(''));
+    }, 2600);
+  };
+
+  const openDialog = (
+    tag: string,
+    title: string,
+    message: string,
+    icon: keyof typeof Ionicons.glyphMap,
+    iconBg: string,
+    buttons: { text: string; variant?: 'primary' | 'secondary'; onPress?: () => void }[]
+  ) => {
+    setDialog({ visible: true, tag, title, message, icon, iconBg, buttons });
+  };
+
+  const loadData = useCallback(async (notifyToast = false) => {
     try {
       setRefreshing(true);
       const drinksRes = await fetch(`${API_URL}/drinks`);
@@ -163,6 +215,10 @@ export default function OrdersScreen() {
       } else if (Array.isArray(ordersData?.orders)) {
         setOrders(ordersData.orders);
       }
+
+      if (notifyToast) {
+        showBottomToast('Đã cập nhật danh sách đơn hàng');
+      }
     } catch (err) {
       console.error('Lỗi tải đơn hàng:', err);
     } finally {
@@ -171,7 +227,7 @@ export default function OrdersScreen() {
   }, [user?.token]);
 
   useEffect(() => {
-    loadData();
+    loadData(false);
   }, [loadData]);
 
   const normalizeStatus = (status?: string): 'processing' | 'delivering' | 'delivered' | 'cancelled' => {
@@ -202,9 +258,13 @@ export default function OrdersScreen() {
     const address = order?.deliveryInfo?.address || order?.address || '';
 
     if (!receiverName.trim() || !phone.trim() || !address.trim()) {
-      Alert.alert(
+      openDialog(
+        'GIAO HÀNG',
         'Thiếu thông tin giao hàng',
-        'Đơn hàng cần có đầy đủ tên người nhận, số điện thoại và địa chỉ mới có thể chuyển sang ĐANG GIAO.'
+        'Đơn hàng cần có đầy đủ tên người nhận, số điện thoại và địa chỉ mới có thể chuyển sang ĐANG GIAO.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
       );
       return;
     }
@@ -222,16 +282,28 @@ export default function OrdersScreen() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        Alert.alert(
+        openDialog(
+          'ĐƠN HÀNG',
           `Không thể cập nhật (${res.status})`,
-          data.message || 'Vui lòng kiểm tra route PUT /api/orders/:id ở backend.'
+          data.message || 'Vui lòng kiểm tra route PUT /api/orders/:id ở backend.',
+          'alert-circle-outline',
+          '#F6E3C8',
+          [{ text: 'OK', variant: 'primary' }]
         );
         return;
       }
 
-      await loadData();
+      await loadData(false);
+      showBottomToast('Đơn hàng đã chuyển sang ĐANG GIAO');
     } catch (err: any) {
-      Alert.alert('Lỗi kết nối API', err?.message || 'Không cập nhật được trạng thái giao đơn.');
+      openDialog(
+        'KẾT NỐI',
+        'Lỗi kết nối API',
+        err?.message || 'Không cập nhật được trạng thái giao đơn.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     }
   };
 
@@ -249,16 +321,28 @@ export default function OrdersScreen() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        Alert.alert(
+        openDialog(
+          'ĐƠN HÀNG',
           `Không thể cập nhật (${res.status})`,
-          data.message || 'Vui lòng kiểm tra route PUT /api/orders/:id ở backend.'
+          data.message || 'Vui lòng kiểm tra route PUT /api/orders/:id ở backend.',
+          'alert-circle-outline',
+          '#F6E3C8',
+          [{ text: 'OK', variant: 'primary' }]
         );
         return;
       }
 
-      await loadData();
+      await loadData(false);
+      showBottomToast('Đã xác nhận giao đơn thành công');
     } catch (err: any) {
-      Alert.alert('Lỗi kết nối API', err?.message || 'Không cập nhật được trạng thái giao thành công.');
+      openDialog(
+        'KẾT NỐI',
+        'Lỗi kết nối API',
+        err?.message || 'Không cập nhật được trạng thái giao thành công.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     }
   };
 
@@ -271,7 +355,14 @@ export default function OrdersScreen() {
     if (!cancellingOrder) return;
     const cleanReason = cancelNote.trim();
     if (!cleanReason) {
-      Alert.alert('Thiếu lời nhắn xin lỗi', 'Vui lòng chọn mẫu có sẵn hoặc tự nhập lời xin lỗi khi hủy đơn.');
+      openDialog(
+        'HỦY ĐƠN',
+        'Thiếu lời nhắn xin lỗi',
+        'Vui lòng chọn mẫu có sẵn hoặc tự nhập lời xin lỗi khi hủy đơn.',
+        'chatbubble-ellipses-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
       return;
     }
 
@@ -291,16 +382,38 @@ export default function OrdersScreen() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        Alert.alert('Không thể hủy đơn', data.message || 'Vui lòng kiểm tra route PUT /api/orders/:id ở backend.');
+        openDialog(
+          'HỦY ĐƠN',
+          'Không thể hủy đơn',
+          data.message || 'Vui lòng kiểm tra route PUT /api/orders/:id ở backend.',
+          'alert-circle-outline',
+          '#F6E3C8',
+          [{ text: 'OK', variant: 'primary' }]
+        );
         return;
       }
 
       setCancellingOrder(null);
       setCancelNote('');
-      await loadData();
-      Alert.alert('Đã hủy đơn', 'Đơn hàng đã chuyển sang trạng thái Đã hủy kèm lời nhắn xin lỗi.');
+      await loadData(false);
+      showBottomToast('Đã hủy đơn và gửi lời nhắn tới khách');
+      openDialog(
+        'ĐƠN HÀNG',
+        'Đã hủy đơn',
+        'Đơn hàng đã chuyển sang trạng thái Đã hủy kèm lời nhắn xin lỗi.',
+        'checkmark-circle-outline',
+        '#E5F2DC',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     } catch {
-      Alert.alert('Lỗi kết nối', 'Không thể hủy đơn hàng lúc này.');
+      openDialog(
+        'KẾT NỐI',
+        'Lỗi kết nối',
+        'Không thể hủy đơn hàng lúc này.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     } finally {
       setSubmittingCancel(false);
     }
@@ -529,7 +642,9 @@ export default function OrdersScreen() {
           styles.scroll,
           { paddingTop: Math.max(insets.top + 16, 34) },
         ]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadData} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => loadData(true)} />
+        }
       >
         <Text style={styles.kicker}>MÁT MƠ / ĐƠN CỦA BẠN</Text>
         <Text style={styles.heading}>Đơn hàng</Text>
@@ -592,7 +707,6 @@ export default function OrdersScreen() {
         )}
       </ScrollView>
 
-      {/* MODAL HỦY ĐƠN KÈM LỜI XIN LỖI CÓ SẴN HOẶC TỰ VIẾT */}
       <Modal
         animationType="slide"
         transparent
@@ -654,7 +768,6 @@ export default function OrdersScreen() {
         </View>
       </Modal>
 
-      {/* MODAL PHÓNG TO ẢNH & BẢNG THÔNG TIN SẢN PHẨM */}
       <Modal
         animationType="fade"
         transparent
@@ -730,6 +843,52 @@ export default function OrdersScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={dialog.visible} transparent animationType="fade">
+        <View style={styles.dialogOverlay}>
+          <View style={styles.dialogCard}>
+            <View style={styles.dialogTopRow}>
+              <View style={[styles.dialogIconBox, { backgroundColor: dialog.iconBg }]}>
+                <Ionicons name={dialog.icon} size={20} color="#183526" />
+              </View>
+              <Text style={styles.dialogTag}>{dialog.tag}</Text>
+            </View>
+
+            <Text style={styles.dialogTitle}>{dialog.title}</Text>
+            <Text style={styles.dialogMsg}>{dialog.message}</Text>
+
+            <View style={styles.dialogBtnRow}>
+              {dialog.buttons.map((btn, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={[
+                    styles.dialogBtn,
+                    btn.variant === 'secondary' ? styles.dialogBtnSec : styles.dialogBtnPri,
+                  ]}
+                  onPress={() => {
+                    setDialog((prev) => ({ ...prev, visible: false }));
+                    btn.onPress?.();
+                  }}
+                >
+                  <Text style={styles.dialogBtnText}>{btn.text}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {toastText ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.bottomToast, { transform: [{ translateY: toastAnim }] }]}
+        >
+          <Ionicons name="sparkles-outline" size={16} color="#D8F275" />
+          <Text style={styles.bottomToastText} numberOfLines={2}>
+            {toastText}
+          </Text>
+        </Animated.View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -830,4 +989,20 @@ const styles = StyleSheet.create({
   modalBtnSecondaryText: { color: '#173324', fontWeight: '700', fontSize: 13 },
   modalBtnDanger: { backgroundColor: '#B42318' },
   modalBtnDangerText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+
+  dialogOverlay: { flex: 1, backgroundColor: 'rgba(24, 53, 38, 0.36)', justifyContent: 'center', padding: 22 },
+  dialogCard: { backgroundColor: '#FBF9F2', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E7E5DA' },
+  dialogTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  dialogIconBox: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  dialogTag: { fontSize: 11, fontWeight: '800', color: '#5E6B62', letterSpacing: 0.8 },
+  dialogTitle: { fontSize: 21, fontWeight: '800', color: '#183526', marginBottom: 6 },
+  dialogMsg: { fontSize: 14, color: '#5E6B62', lineHeight: 20 },
+  dialogBtnRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  dialogBtn: { flex: 1, paddingVertical: 13, borderRadius: 14, alignItems: 'center' },
+  dialogBtnPri: { backgroundColor: '#D8F275' },
+  dialogBtnSec: { backgroundColor: '#EFECE3' },
+  dialogBtnText: { fontSize: 14, fontWeight: '700', color: '#183526' },
+
+  bottomToast: { position: 'absolute', left: 16, right: 16, bottom: 24, backgroundColor: '#183526', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bottomToastText: { flex: 1, color: '#FAF8F3', fontSize: 13, fontWeight: '600' },
 });

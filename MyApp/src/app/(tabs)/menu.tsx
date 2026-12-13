@@ -1,7 +1,7 @@
 // ============================================================================
 // 1. IMPORT THƯ VIỆN & COMPONENT PHỤ THUỘC
 // ============================================================================
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,9 +10,9 @@ import {
   RefreshControl,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   Modal,
   Image,
+  Animated,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -30,6 +30,16 @@ import OrderCheckoutModal, { DeliveryInfo } from '../../components/OrderCheckout
 import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
 const CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
 // --- HẾT PHẦN 2 ---
+
+type MatMoDialogState = {
+  visible: boolean;
+  tag: string;
+  title: string;
+  message: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  iconBg: string;
+  buttons: { text: string; variant?: 'primary' | 'secondary'; onPress?: () => void }[];
+};
 
 export default function MenuScreen() {
   // ==========================================================================
@@ -78,6 +88,51 @@ export default function MenuScreen() {
   // --- HẾT PHẦN 6 ---
 
   // ==========================================================================
+  // 6B. HỘP THOẠI TÙY CHỈNH MÁT MƠ & THÔNG BÁO NỔI DƯỚI ĐÁY
+  // ==========================================================================
+  const [dialog, setDialog] = useState<MatMoDialogState>({
+    visible: false,
+    tag: 'THỰC ĐƠN',
+    title: '',
+    message: '',
+    icon: 'notifications-outline',
+    iconBg: '#DDF268',
+    buttons: [],
+  });
+
+  const [toastText, setToastText] = useState('');
+  const toastAnim = useRef(new Animated.Value(70)).current;
+
+  const showBottomToast = (msg: string) => {
+    setToastText(msg);
+    Animated.timing(toastAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+
+    setTimeout(() => {
+      Animated.timing(toastAnim, {
+        toValue: 70,
+        duration: 200,
+        useNativeDriver: true,
+      }).start(() => setToastText(''));
+    }, 2600);
+  };
+
+  const openDialog = (
+    tag: string,
+    title: string,
+    message: string,
+    icon: keyof typeof Ionicons.glyphMap,
+    iconBg: string,
+    buttons: { text: string; variant?: 'primary' | 'secondary'; onPress?: () => void }[]
+  ) => {
+    setDialog({ visible: true, tag, title, message, icon, iconBg, buttons });
+  };
+  // --- HẾT PHẦN 6B ---
+
+  // ==========================================================================
   // 7. TẢI DANH SÁCH ĐỒ UỐNG TỪ SERVER & KÉO XUỐNG LÀM MỚI (PULL TO REFRESH)
   // ==========================================================================
   const [refreshing, setRefreshing] = useState(false);
@@ -98,6 +153,7 @@ export default function MenuScreen() {
     try {
       setRefreshing(true);
       await fetchDrinks();
+      showBottomToast('Đã làm mới thực đơn Mát Mơ');
     } finally {
       setRefreshing(false);
     }
@@ -151,7 +207,14 @@ export default function MenuScreen() {
   const takePhotoWithCamera = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Thiếu quyền', 'Vui lòng cấp quyền sử dụng camera trên điện thoại.');
+      openDialog(
+        'QUYỀN TRUY CẬP',
+        'Thiếu quyền',
+        'Vui lòng cấp quyền sử dụng camera trên điện thoại.',
+        'camera-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
       return;
     }
 
@@ -169,7 +232,14 @@ export default function MenuScreen() {
   const pickImageFromDevice = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Thiếu quyền', 'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.');
+      openDialog(
+        'QUYỀN TRUY CẬP',
+        'Thiếu quyền',
+        'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.',
+        'image-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
       return;
     }
 
@@ -195,7 +265,14 @@ export default function MenuScreen() {
   const addGalleryImageFromDevice = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Thiếu quyền', 'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.');
+      openDialog(
+        'QUYỀN TRUY CẬP',
+        'Thiếu quyền',
+        'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.',
+        'image-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
       return;
     }
 
@@ -225,13 +302,27 @@ export default function MenuScreen() {
   // ==========================================================================
   const handleSaveDrink = async () => {
     if (!name.trim() || !price.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên món và giá.');
+      openDialog(
+        'THỰC ĐƠN',
+        'Thiếu thông tin',
+        'Vui lòng nhập tên món và giá.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
       return;
     }
 
     const numericPrice = Number(price.replace(/[^0-9]/g, ''));
     if (!numericPrice || numericPrice <= 0) {
-      Alert.alert('Giá không hợp lệ', 'Giá món phải lớn hơn 0.');
+      openDialog(
+        'THỰC ĐƠN',
+        'Giá không hợp lệ',
+        'Giá món phải lớn hơn 0.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
       return;
     }
 
@@ -266,15 +357,37 @@ export default function MenuScreen() {
       });
       const data = await res.json();
       if (!res.ok) {
-        Alert.alert('Không thể lưu', data.message || data.error || 'Lỗi lưu đồ uống.');
+        openDialog(
+          'THỰC ĐƠN',
+          'Không thể lưu',
+          data.message || data.error || 'Lỗi lưu đồ uống.',
+          'alert-circle-outline',
+          '#F6E3C8',
+          [{ text: 'OK', variant: 'primary' }]
+        );
         return;
       }
 
       setFormVisible(false);
       await fetchDrinks();
-      Alert.alert('Thành công', drinkId ? 'Đã cập nhật món.' : 'Đã thêm món mới.');
+      showBottomToast(drinkId ? `Đã cập nhật món "${payload.name}"` : `Đã thêm món "${payload.name}"`);
+      openDialog(
+        'THỰC ĐƠN',
+        'Thành công',
+        drinkId ? 'Đã cập nhật món.' : 'Đã thêm món mới.',
+        'checkmark-circle-outline',
+        '#DDF268',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     } catch (err: any) {
-      Alert.alert('Lỗi kết nối', err?.message || 'Không gửi được dữ liệu lên server.');
+      openDialog(
+        'THỰC ĐƠN',
+        'Lỗi kết nối',
+        err?.message || 'Không gửi được dữ liệu lên server.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     } finally {
       setSaving(false);
     }
@@ -296,14 +409,36 @@ export default function MenuScreen() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        Alert.alert('Không thể xóa', data.message || data.error || 'Lỗi xóa món.');
+        openDialog(
+          'THỰC ĐƠN',
+          'Không thể xóa',
+          data.message || data.error || 'Lỗi xóa món.',
+          'alert-circle-outline',
+          '#F6E3C8',
+          [{ text: 'OK', variant: 'primary' }]
+        );
         return;
       }
 
       await fetchDrinks();
-      Alert.alert('Đã xóa', `Đã xóa "${drink.name}".`);
+      showBottomToast(`Đã xóa "${drink.name}" khỏi thực đơn`);
+      openDialog(
+        'THỰC ĐƠN',
+        'Đã xóa',
+        `Đã xóa "${drink.name}".`,
+        'trash-outline',
+        '#E5F2DC',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     } catch (err: any) {
-      Alert.alert('Lỗi kết nối', err?.message || 'Không xóa được món.');
+      openDialog(
+        'THỰC ĐƠN',
+        'Lỗi kết nối',
+        err?.message || 'Không xóa được món.',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     }
   };
   // --- HẾT PHẦN 10 ---
@@ -333,12 +468,18 @@ export default function MenuScreen() {
       quantity,
     });
 
-    Alert.alert(
+    const buyerName = user?.name || user?.email || 'Khách hàng';
+    showBottomToast(`${buyerName} đã thêm ${quantity}x ${item.name} vào giỏ`);
+
+    openDialog(
+      'GIỎ HÀNG',
       'Đã thêm vào giỏ hàng',
       `${quantity}x ${item.name} đã được thêm vào giỏ.`,
+      'bag-outline',
+      '#DDF268',
       [
-        { text: 'Xem tiếp', style: 'cancel' },
-        { text: 'Mở giỏ hàng', onPress: () => router.push('/cart' as any) },
+        { text: 'Xem tiếp', variant: 'secondary' },
+        { text: 'Mở giỏ hàng', variant: 'primary', onPress: () => router.push('/cart' as any) },
       ]
     );
   };
@@ -393,12 +534,24 @@ export default function MenuScreen() {
       if (!res.ok) throw new Error(data.message || 'Không thể đặt hàng');
 
       setPendingOrder(null);
-      Alert.alert(
+      showBottomToast(`${deliveryInfo.recipientName} vừa đặt ${quantity}x ${item.name}`);
+      openDialog(
+        'ĐƠN HÀNG',
         'Đã ghi nhận đơn hàng',
-        `Đơn ${data.orderCode || ''} cho ${deliveryInfo.recipientName} đang xử lý và sẽ giao tới: ${deliveryInfo.address} (${deliveryInfo.phone}).`
+        `Đơn ${data.orderCode || ''} cho ${deliveryInfo.recipientName} đang xử lý và sẽ giao tới: ${deliveryInfo.address} (${deliveryInfo.phone}).`,
+        'receipt-outline',
+        '#DDF268',
+        [{ text: 'OK', variant: 'primary' }]
       );
     } catch (err: any) {
-      Alert.alert('Lỗi đặt hàng', err?.message || 'Có lỗi xảy ra');
+      openDialog(
+        'ĐƠN HÀNG',
+        'Lỗi đặt hàng',
+        err?.message || 'Có lỗi xảy ra',
+        'alert-circle-outline',
+        '#F6E3C8',
+        [{ text: 'OK', variant: 'primary' }]
+      );
     } finally {
       setPlacingOrder(false);
     }
@@ -717,257 +870,125 @@ export default function MenuScreen() {
         onConfirmOrder={submitOrderWithDelivery}
       />
       {/* --- HẾT PHẦN 17 --- */}
+
+      {/* ======================================================================
+          17B. HỘP THOẠI TÙY CHỈNH MÁT MƠ & THÔNG BÁO NỔI DƯỚI ĐÁY
+         ====================================================================== */}
+      <Modal visible={dialog.visible} transparent animationType="fade">
+        <View style={styles.dialogOverlay}>
+          <View style={styles.dialogCard}>
+            <View style={styles.dialogTopRow}>
+              <View style={[styles.dialogIconBox, { backgroundColor: dialog.iconBg }]}>
+                <Ionicons name={dialog.icon} size={20} color="#183526" />
+              </View>
+              <Text style={styles.dialogTag}>{dialog.tag}</Text>
+            </View>
+
+            <Text style={styles.dialogTitle}>{dialog.title}</Text>
+            <Text style={styles.dialogMsg}>{dialog.message}</Text>
+
+            <View style={styles.dialogBtnRow}>
+              {dialog.buttons.map((btn, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={[
+                    styles.dialogBtn,
+                    btn.variant === 'secondary' ? styles.dialogBtnSec : styles.dialogBtnPri,
+                  ]}
+                  onPress={() => {
+                    setDialog((prev) => ({ ...prev, visible: false }));
+                    btn.onPress?.();
+                  }}
+                >
+                  <Text style={styles.dialogBtnText}>{btn.text}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {toastText ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.bottomToast, { transform: [{ translateY: toastAnim }] }]}
+        >
+          <Ionicons name="sparkles-outline" size={16} color="#D8F275" />
+          <Text style={styles.bottomToastText} numberOfLines={2}>
+            {toastText}
+          </Text>
+        </Animated.View>
+      ) : null}
+      {/* --- HẾT PHẦN 17B --- */}
     </SafeAreaView>
   );
 }
 
-// ============================================================================
-// 18. STYLESHEET GIAO DIỆN MÀN HÌNH THỰC ĐƠN & MODAL
-// ============================================================================
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAF8F3' },
   scroll: { paddingHorizontal: 18, paddingBottom: 28 },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 14,
-  },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 },
   kicker: { fontSize: 11, fontWeight: '700', color: '#7A827B', letterSpacing: 0.6 },
   title: { fontSize: 28, fontWeight: '800', color: '#173324', marginTop: 2 },
   subTitle: { fontSize: 13, color: '#636B65', marginTop: 2 },
-  headerRightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-  },
-  cartBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#D8F275',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-  },
+  headerRightRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  cartBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#D8F275', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 },
   cartBtnText: { color: '#183526', fontWeight: '700', fontSize: 13 },
-  addBtn: {
-    backgroundColor: '#173324',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 14,
-  },
+  addBtn: { backgroundColor: '#173324', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14 },
   addBtnText: { color: '#DDF268', fontWeight: '700', fontSize: 13 },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    height: 46,
-    borderWidth: 1,
-    borderColor: '#EAE6DD',
-    marginBottom: 14,
-  },
+  searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 14, height: 46, borderWidth: 1, borderColor: '#EAE6DD', marginBottom: 14 },
   searchInput: { flex: 1, marginLeft: 8, fontSize: 14, color: '#173324' },
-  catRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 16,
-  },
-  catChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#EAE6DD',
-  },
+  catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  catChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EAE6DD' },
   catChipActive: { backgroundColor: '#173324', borderColor: '#173324' },
   catText: { fontSize: 13, fontWeight: '600', color: '#173324' },
   catTextActive: { color: '#FFFFFF' },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 17, fontWeight: '800', color: '#173324' },
   countText: { fontSize: 12, color: '#7A827B', fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 18,
-    maxHeight: '88%',
-  },
-  modalTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#173324',
-    marginBottom: 12,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#EAE6DD',
-    backgroundColor: '#FAF8F3',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: '#173324',
-    marginBottom: 10,
-  },
-  mediaBtnRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 10,
-  },
-  pickBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    backgroundColor: '#E7EEDB',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  pickBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#173324',
-  },
-  gallerySection: {
-    marginBottom: 12,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: '#FAF8F3',
-    borderWidth: 1,
-    borderColor: '#EAE6DD',
-  },
-  galleryHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  galleryTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#173324',
-  },
-  addGalleryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#E7EEDB',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  addGalleryText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#173324',
-  },
-  galleryInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  galleryInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#EAE6DD',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
-    color: '#173324',
-  },
-  galleryAddTextBtn: {
-    backgroundColor: '#173324',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  galleryAddTextBtnLabel: {
-    color: '#DDF268',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  galleryItemWrap: {
-    position: 'relative',
-    marginRight: 10,
-  },
-  galleryThumb: {
-    width: 68,
-    height: 68,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#DDD8CE',
-  },
-  galleryKeyBox: {
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 4,
-  },
-  galleryKeyText: {
-    fontSize: 10,
-    color: '#173324',
-    textAlign: 'center',
-  },
-  removeGalleryBtn: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#C62828',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  galleryEmptyText: {
-    fontSize: 12,
-    color: '#7A827B',
-    fontStyle: 'italic',
-  },
-  previewImg: {
-    width: '100%',
-    height: 140,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#EAE6DD',
-  },
-  actionBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: '88%' },
+  modalTitle: { fontSize: 19, fontWeight: '800', color: '#173324', marginBottom: 12 },
+  input: { borderWidth: 1, borderColor: '#EAE6DD', backgroundColor: '#FAF8F3', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#173324', marginBottom: 10 },
+  mediaBtnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  pickBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: '#E7EEDB', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  pickBtnText: { fontSize: 12, fontWeight: '700', color: '#173324' },
+  gallerySection: { marginBottom: 12, padding: 10, borderRadius: 12, backgroundColor: '#FAF8F3', borderWidth: 1, borderColor: '#EAE6DD' },
+  galleryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  galleryTitle: { fontSize: 13, fontWeight: '700', color: '#173324' },
+  addGalleryBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E7EEDB', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  addGalleryText: { fontSize: 12, fontWeight: '700', color: '#173324' },
+  galleryInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  galleryInput: { flex: 1, borderWidth: 1, borderColor: '#EAE6DD', backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, color: '#173324' },
+  galleryAddTextBtn: { backgroundColor: '#173324', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
+  galleryAddTextBtnLabel: { color: '#DDF268', fontSize: 12, fontWeight: '700' },
+  galleryItemWrap: { position: 'relative', marginRight: 10 },
+  galleryThumb: { width: 68, height: 68, borderRadius: 10, borderWidth: 1, borderColor: '#DDD8CE' },
+  galleryKeyBox: { backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', padding: 4 },
+  galleryKeyText: { fontSize: 10, color: '#173324', textAlign: 'center' },
+  removeGalleryBtn: { position: 'absolute', top: -5, right: -5, width: 20, height: 20, borderRadius: 10, backgroundColor: '#C62828', alignItems: 'center', justifyContent: 'center' },
+  galleryEmptyText: { fontSize: 12, color: '#7A827B', fontStyle: 'italic' },
+  previewImg: { width: '100%', height: 140, borderRadius: 12, marginBottom: 10 },
+  modalActions: { flexDirection: 'row', gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#EAE6DD' },
+  actionBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
   cancelBtn: { backgroundColor: '#EAE6DD' },
   cancelText: { color: '#173324', fontWeight: '700' },
   saveBtn: { backgroundColor: '#173324' },
   saveText: { color: '#DDF268', fontWeight: '800' },
+  dialogOverlay: { flex: 1, backgroundColor: 'rgba(24, 53, 38, 0.36)', justifyContent: 'center', padding: 22 },
+  dialogCard: { backgroundColor: '#FBF9F2', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E7E5DA' },
+  dialogTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  dialogIconBox: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  dialogTag: { fontSize: 11, fontWeight: '800', color: '#5E6B62', letterSpacing: 0.8 },
+  dialogTitle: { fontSize: 21, fontWeight: '800', color: '#183526', marginBottom: 6 },
+  dialogMsg: { fontSize: 14, color: '#5E6B62', lineHeight: 20 },
+  dialogBtnRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  dialogBtn: { flex: 1, paddingVertical: 13, borderRadius: 14, alignItems: 'center' },
+  dialogBtnPri: { backgroundColor: '#D8F275' },
+  dialogBtnSec: { backgroundColor: '#EFECE3' },
+  dialogBtnText: { fontSize: 14, fontWeight: '700', color: '#183526' },
+  bottomToast: { position: 'absolute', left: 16, right: 16, bottom: 24, backgroundColor: '#183526', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bottomToastText: { flex: 1, color: '#FAF8F3', fontSize: 13, fontWeight: '600' },
 });
 // --- HẾT PHẦN 18 ---
