@@ -13,6 +13,7 @@ import {
   ScrollView,
   TextInput,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DrinkReviews from './DrinkReviews';
 import { ORDER_IMAGE_MAP } from '../app/(tabs)/orders';
 import { BASE_URL } from '../constants/api';
@@ -158,6 +159,7 @@ export default function DrinkCard({
   // // ========================================================================
   // // 5. STATE THẺ MÓN, MODAL CHI TIẾT & TÙY CHỌN ĐẶT HÀNG
   // // ========================================================================
+  const insets = useSafeAreaInsets();
   const activeDrink = drink || item;
   if (!activeDrink) return null;
 
@@ -529,7 +531,12 @@ export default function DrinkCard({
               />
             </ScrollView>
 
-            <View style={styles.modalActions}>
+            <View
+              style={[
+                styles.modalActions,
+                { paddingBottom: Math.max(insets.bottom, 12) + 6 },
+              ]}
+            >
               <TouchableOpacity
                 style={[styles.actionBtn, styles.closeBtn]}
                 onPress={() => setModalVisible(false)}
