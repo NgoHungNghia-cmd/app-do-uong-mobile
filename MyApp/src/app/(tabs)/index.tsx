@@ -19,10 +19,11 @@ import { useCart } from '../../contexts/CartContext';
 import DrinkCard, { DrinkItem, DrinkOptionsSelection } from '../../components/DrinkCard';
 
 import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
-const CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
+const DEFAULT_CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
 const BANNER_DRINK_IMAGE = require('../../components/drink-images/tradaocamsa.png');
 const NEWS_IMAGE_MATCHA = require('../../components/drink-images/matcha.jpg');
 const TRENDING_STORAGE_KEY = 'MATMO_CUSTOM_TRENDING_IDS';
+const CUSTOM_CATEGORIES_STORAGE_KEY = 'MATMO_CUSTOM_CATEGORIES';
 
 const getDrinkKey = (d: DrinkItem, fallback = '') =>
   String(d._id || d.id || d.name || fallback);
@@ -45,8 +46,12 @@ export default function HomeScreen() {
   const isAdmin = user?.role?.toString().trim().toLowerCase() === 'admin';
 
   const [drinks, setDrinks] = useState<DrinkItem[]>([]);
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [selectedCat, setSelectedCat] = useState('Tất cả');
   const [search, setSearch] = useState('');
+
+  const [catModalVisible, setCatModalVisible] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
 
   const [customTrendingKeys, setCustomTrendingKeys] = useState<string[]>([]);
   const [pickerVisible, setPickerVisible] = useState(false);
@@ -101,6 +106,17 @@ export default function HomeScreen() {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) setCustomTrendingKeys(parsed);
+        }
+      })
+      .catch(() => {});
+
+    AsyncStorage.getItem(CUSTOM_CATEGORIES_STORAGE_KEY)
+      .then((saved: string | null) => {
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            setCustomCategories(parsed.filter((c) => typeof c === 'string' && c.trim()));
+          }
         }
       })
       .catch(() => {});
@@ -163,6 +179,20 @@ export default function HomeScreen() {
     return drinks.slice(0, 4);
   }, [customTrendingKeys, drinks]);
 
+  const categories = useMemo(() => {
+    const merged: string[] = [...DEFAULT_CATEGORIES];
+    const pushUnique = (raw?: string) => {
+      const clean = (raw || '').trim();
+      if (!clean || clean === 'Tất cả') return;
+      const existed = merged.some((item) => item.toLowerCase() === clean.toLowerCase());
+      if (!existed) merged.push(clean);
+    };
+
+    customCategories.forEach(pushUnique);
+    drinks.forEach((d) => pushUnique(d.category));
+    return merged;
+  }, [customCategories, drinks]);
+
   const featured = useMemo(
     () =>
       sourceTrendingDrinks.filter((d) => {
@@ -172,6 +202,34 @@ export default function HomeScreen() {
       }),
     [sourceTrendingDrinks, selectedCat, search]
   );
+
+  const handleAddCategory = async () => {
+    if (!isAdmin) return;
+    const clean = newCatName.trim();
+    if (!clean) {
+      showBottomToast('Vui lòng nhập tên danh mục');
+      return;
+    }
+
+    const existing = categories.find((c) => c.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      setSelectedCat(existing);
+      setNewCatName('');
+      setCatModalVisible(false);
+      showBottomToast(`Danh mục "${existing}" đã có sẵn`);
+      return;
+    }
+
+    const updated = [...customCategories, clean];
+    setCustomCategories(updated);
+    setSelectedCat(clean);
+    setNewCatName('');
+    setCatModalVisible(false);
+    try {
+      await AsyncStorage.setItem(CUSTOM_CATEGORIES_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
+    showBottomToast(`Đã thêm danh mục "${clean}"`);
+  };
 
   const openTrendingPicker = () => {
     if (!isAdmin) return;
@@ -283,7 +341,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.catRow}>
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const active = selectedCat === cat;
             return (
               <TouchableOpacity
@@ -295,6 +353,18 @@ export default function HomeScreen() {
               </TouchableOpacity>
             );
           })}
+          {isAdmin ? (
+            <TouchableOpacity
+              style={styles.addCatChip}
+              onPress={() => {
+                setNewCatName('');
+                setCatModalVisible(true);
+              }}
+            >
+              <Ionicons name="add" size={15} color="#173324" />
+              <Text style={styles.addCatText}>Danh mục</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View style={styles.sectionHeader}>
@@ -456,6 +526,42 @@ export default function HomeScreen() {
 
       {isAdmin ? (
         <Modal
+          animationType="fade"
+          transparent
+          visible={catModalVisible}
+          onRequestClose={() => setCatModalVisible(false)}
+        >
+          <View style={styles.pickerOverlay}>
+            <View style={styles.pickerCard}>
+              <Text style={styles.pickerTitle}>Thêm danh mục mới</Text>
+              <Text style={styles.pickerSub}>
+                Dùng chung cho Trang chủ &amp; Thực đơn. Khi lưu món thuộc danh mục này lên MongoDB, danh mục sẽ tự đồng bộ theo món.
+              </Text>
+              <TextInput
+                style={styles.catInput}
+                placeholder="VD: Trà sữa, Soda, Nước ép..."
+                placeholderTextColor="#7A827B"
+                value={newCatName}
+                onChangeText={setNewCatName}
+              />
+              <View style={styles.pickerActions}>
+                <TouchableOpacity
+                  style={styles.cancelPickerBtn}
+                  onPress={() => setCatModalVisible(false)}
+                >
+                  <Text style={styles.cancelPickerText}>Hủy</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.savePickerBtn} onPress={handleAddCategory}>
+                  <Text style={styles.savePickerText}>Thêm</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
+      {isAdmin ? (
+        <Modal
           animationType="slide"
           transparent
           visible={pickerVisible}
@@ -554,6 +660,18 @@ const styles = StyleSheet.create({
   catChipActive: { backgroundColor: '#173324', borderColor: '#173324' },
   catText: { fontSize: 13, fontWeight: '600', color: '#173324' },
   catTextActive: { color: '#FFFFFF' },
+  addCatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#DDF268',
+    borderWidth: 1,
+    borderColor: '#173324',
+  },
+  addCatText: { fontSize: 13, fontWeight: '700', color: '#173324' },
 
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 14 },
   sectionSub: { fontSize: 10, fontWeight: '700', color: '#7A827B', letterSpacing: 0.5 },
@@ -612,6 +730,17 @@ const styles = StyleSheet.create({
   pickerCard: { backgroundColor: '#FAF8F3', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: '80%' },
   pickerTitle: { fontSize: 18, fontWeight: '800', color: '#173324' },
   pickerSub: { fontSize: 12, color: '#636B65', marginTop: 4, marginBottom: 12 },
+  catInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EAE6DD',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: '#173324',
+    marginBottom: 10,
+  },
   pickerList: { maxHeight: 340 },
   pickerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#EAE6DD', marginBottom: 8 },
   pickerRowActive: { borderColor: '#173324', backgroundColor: '#F3F9DF' },

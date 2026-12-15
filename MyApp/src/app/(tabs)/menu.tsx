@@ -18,6 +18,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
 import DrinkCard, { DrinkItem, DrinkOptionsSelection } from '../../components/DrinkCard';
@@ -28,7 +29,8 @@ import OrderCheckoutModal, { DeliveryInfo } from '../../components/OrderCheckout
 // 2. CẤU HÌNH API & DANH MỤC MÓN
 // ============================================================================
 import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
-const CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
+const DEFAULT_CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
+const CUSTOM_CATEGORIES_STORAGE_KEY = 'MATMO_CUSTOM_CATEGORIES';
 // --- HẾT PHẦN 2 ---
 
 type MatMoDialogState = {
@@ -56,8 +58,11 @@ export default function MenuScreen() {
   // 4. STATE DANH SÁCH ĐỒ UỐNG, LỌC DANH MỤC & TÌM KIẾM
   // ==========================================================================
   const [drinks, setDrinks] = useState<DrinkItem[]>([]);
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [selectedCat, setSelectedCat] = useState('Tất cả');
   const [search, setSearch] = useState('');
+  const [catModalVisible, setCatModalVisible] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
   // --- HẾT PHẦN 4 ---
 
   // ==========================================================================
@@ -161,6 +166,16 @@ export default function MenuScreen() {
 
   useEffect(() => {
     fetchDrinks();
+    AsyncStorage.getItem(CUSTOM_CATEGORIES_STORAGE_KEY)
+      .then((saved: string | null) => {
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            setCustomCategories(parsed.filter((c) => typeof c === 'string' && c.trim()));
+          }
+        }
+      })
+      .catch(() => {});
   }, [fetchDrinks]);
   // --- HẾT PHẦN 7 ---
 
@@ -172,7 +187,7 @@ export default function MenuScreen() {
     setName('');
     setSubtitle('');
     setPrice('');
-    setCategory('Matcha');
+    setCategory(selectedCat !== 'Tất cả' ? selectedCat : 'Matcha');
     setBadge('');
     setImage('');
     setGallery([]);
@@ -559,8 +574,54 @@ export default function MenuScreen() {
   // --- HẾT PHẦN 11 ---
 
   // ==========================================================================
-  // 12. LỌC DANH SÁCH MÓN THEO DANH MỤC VÀ TỪ KHÓA TÌM KIẾM
+  // 12. DANH SÁCH DANH MỤC ĐỘNG & LỌC DANH SÁCH MÓN
   // ==========================================================================
+  const categories = useMemo(() => {
+    const merged: string[] = [...DEFAULT_CATEGORIES];
+    const pushUnique = (raw?: string) => {
+      const clean = (raw || '').trim();
+      if (!clean || clean === 'Tất cả') return;
+      const existed = merged.some((item) => item.toLowerCase() === clean.toLowerCase());
+      if (!existed) merged.push(clean);
+    };
+
+    customCategories.forEach(pushUnique);
+    drinks.forEach((d) => pushUnique(d.category));
+    return merged;
+  }, [customCategories, drinks]);
+
+  const handleAddCategory = async () => {
+    if (!isAdmin) return;
+    const clean = newCatName.trim();
+    if (!clean) {
+      openDialog('THỰC ĐƠN', 'Thiếu tên danh mục', 'Vui lòng nhập tên danh mục.', 'alert-circle-outline', '#F6E3C8', [
+        { text: 'OK', variant: 'primary' },
+      ]);
+      return;
+    }
+
+    const existing = categories.find((c) => c.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      setSelectedCat(existing);
+      setCategory(existing);
+      setNewCatName('');
+      setCatModalVisible(false);
+      showBottomToast(`Danh mục "${existing}" đã có sẵn`);
+      return;
+    }
+
+    const updated = [...customCategories, clean];
+    setCustomCategories(updated);
+    setSelectedCat(clean);
+    setCategory(clean);
+    setNewCatName('');
+    setCatModalVisible(false);
+    try {
+      await AsyncStorage.setItem(CUSTOM_CATEGORIES_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
+    showBottomToast(`Đã thêm danh mục "${clean}"`);
+  };
+
   const filteredDrinks = useMemo(
     () =>
       drinks.filter((d) => {
@@ -635,7 +696,7 @@ export default function MenuScreen() {
         </View>
 
         <View style={styles.catRow}>
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const active = selectedCat === cat;
             return (
               <TouchableOpacity
@@ -647,6 +708,18 @@ export default function MenuScreen() {
               </TouchableOpacity>
             );
           })}
+          {isAdmin ? (
+            <TouchableOpacity
+              style={styles.addCatChip}
+              onPress={() => {
+                setNewCatName('');
+                setCatModalVisible(true);
+              }}
+            >
+              <Ionicons name="add" size={15} color="#173324" />
+              <Text style={styles.addCatText}>Danh mục</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
         {/* --- HẾT PHẦN 14 --- */}
 
@@ -872,8 +945,47 @@ export default function MenuScreen() {
       {/* --- HẾT PHẦN 17 --- */}
 
       {/* ======================================================================
-          17B. HỘP THOẠI TÙY CHỈNH MÁT MƠ & THÔNG BÁO NỔI DƯỚI ĐÁY
+          17B. MODAL THÊM DANH MỤC, HỘP THOẠI TÙY CHỈNH & TOAST
          ====================================================================== */}
+      {isAdmin ? (
+        <Modal
+          animationType="fade"
+          transparent
+          visible={catModalVisible}
+          onRequestClose={() => setCatModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Thêm danh mục mới</Text>
+              <Text style={styles.subTitle}>
+                Đồng bộ giữa Trang chủ và Thực đơn. Khi thêm món thuộc danh mục này lên MongoDB, danh mục sẽ tự có trên database.
+              </Text>
+              <TextInput
+                style={styles.input}
+                placeholder="VD: Trà sữa, Soda, Nước ép..."
+                placeholderTextColor="#7A827B"
+                value={newCatName}
+                onChangeText={setNewCatName}
+              />
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.cancelBtn]}
+                  onPress={() => setCatModalVisible(false)}
+                >
+                  <Text style={styles.cancelText}>Hủy</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.saveBtn]}
+                  onPress={handleAddCategory}
+                >
+                  <Text style={styles.saveText}>Thêm</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
       <Modal visible={dialog.visible} transparent animationType="fade">
         <View style={styles.dialogOverlay}>
           <View style={styles.dialogCard}>
@@ -943,6 +1055,22 @@ const styles = StyleSheet.create({
   catChipActive: { backgroundColor: '#173324', borderColor: '#173324' },
   catText: { fontSize: 13, fontWeight: '600', color: '#173324' },
   catTextActive: { color: '#FFFFFF' },
+  addCatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#DDF268',
+    borderWidth: 1,
+    borderColor: '#173324',
+  },
+  addCatText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#173324',
+  },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 17, fontWeight: '800', color: '#173324' },
   countText: { fontSize: 12, color: '#7A827B', fontWeight: '600' },
