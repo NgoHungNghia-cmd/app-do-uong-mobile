@@ -41,6 +41,210 @@ export const ORDER_IMAGE_MAP: Record<string, any> = {
   'bacxiu.jpg': require('../../components/drink-images/bacxiu.jpg'),
   'bacxiu1.jpg': require('../../components/drink-images/bacxiu1.jpg'),
   'bacxiu2.jpg': require('../../components/drink-images/bacxiu2.jpg'),
+
+  // sinh tố xoài
+  'sinhtoxoai.jpg': require('../../components/drink-images/sinhtoxoai.jpg'),
+  'sinhtoxoai1.jpg': require('../../components/drink-images/sinhtoxoai1.jpg'),
+  'sinhtoxoai2.jpg': require('../../components/drink-images/sinhtoxoai2.jpg'),
+
+  // soda blue
+  'sodablue.jpg': require('../../components/drink-images/sodablue.jpg'),
+  'sodablue1.jpg': require('../../components/drink-images/sodablue1.jpg'),
+  'sodablue2.jpg': require('../../components/drink-images/sodablue2.jpg'),
+
+  // rau má
+  'rauma.jpg': require('../../components/drink-images/rauma.jpg'),
+  'rauma1.jpg': require('../../components/drink-images/rauma1.jpg'),
+  'rauma2.jpg': require('../../components/drink-images/rauma2.jpg'),
+
+  // soda việt quất
+  'sodavietquat.jpg': require('../../components/drink-images/sodavietquat.jpg'),
+  'sodavietquat1.jpg': require('../../components/drink-images/sodavietquat1.jpg'),
+  'sodavietquat2.jpg': require('../../components/drink-images/sodavietquat2.jpg'),
+
+  // sinh tố bơ
+  'sinhtobo.jpg': require('../../components/drink-images/sinhtobo.jpg'),
+  'sinhtobo1.jpg': require('../../components/drink-images/sinhtobo1.jpg'),
+  'sinhtobo2.jpg': require('../../components/drink-images/sinhtobo2.jpg'),
+
+  // sinh tố dâu
+  'sinhtodau.jpg': require('../../components/drink-images/sinhtodau.jpg'),
+  'sinhtodau1.jpg': require('../../components/drink-images/sinhtodau1.jpg'),
+  'sinhtodau2.jpg': require('../../components/drink-images/sinhtodau2.jpg'),
+
+  // cam
+  'cam.jpg': require('../../components/drink-images/cam.jpg'),
+  'cam1.jpg': require('../../components/drink-images/cam1.jpg'),
+  'cam2.jpg': require('../../components/drink-images/cam2.jpg'),
+
+  // trà mãng cầu
+  'tramangcau.jpg': require('../../components/drink-images/tramangcau.jpg'),
+  'tramangcau1.jpg': require('../../components/drink-images/tramangcau1.jpg'),
+  'tramangcau2.jpg': require('../../components/drink-images/tramangcau2.jpg'),
+
+  // trà vải
+  'travai.jpg': require('../../components/drink-images/travai.jpg'),
+  'travai1.jpg': require('../../components/drink-images/travai1.jpg'),
+  'travai2.jpg': require('../../components/drink-images/travai2.jpg'),
+
+  // trà chanh
+  'trachanh.jpg': require('../../components/drink-images/trachanh.jpg'),
+  'trachanh1.jpg': require('../../components/drink-images/trachanh1.jpg'),
+  'trachanh2.jpg': require('../../components/drink-images/trachanh2.jpg'),
+
+  // hồng trà
+  'hongtra.jpg': require('../../components/drink-images/hongtra.jpg'),
+  'hongtra1.jpg': require('../../components/drink-images/hongtra1.jpg'),
+  'hongtra2.jpg': require('../../components/drink-images/hongtra2.jpg'),
+
+  // sinh tố kiwi
+  'sinhtokiwi.jpg': require('../../components/drink-images/sinhtokiwi.jpg'),
+  'sinhtokiwi1.jpg': require('../../components/drink-images/sinhtokiwi1.jpg'),
+  'sinhtokiwi2.jpg': require('../../components/drink-images/sinhtokiwi2.jpg'),
+
+  // sinh tố đu đủ
+  'sinhtodudu.jpg': require('../../components/drink-images/sinhtodudu.jpg'),
+  'sinhtodudu1.jpg': require('../../components/drink-images/sinhtodudu1.jpg'),
+
+  // sinh tố việt quất
+  'sinhtovietquat.jpg': require('../../components/drink-images/sinhtovietquat.jpg'),
+  'sinhtovietquat1.jpg': require('../../components/drink-images/sinhtovietquat1.jpg'),
+  'sinhtovietquat2.jpg': require('../../components/drink-images/sinhtovietquat2.jpg'),
+
+  // soda chanh dây
+  'sodachanhday.jpg': require('../../components/drink-images/sodachanhday.jpg'),
+  'sodachanhday1.jpg': require('../../components/drink-images/sodachanhday1.jpg'),
+  'sodachanhday2.jpg': require('../../components/drink-images/sodachanhday2.jpg'),
+
+  // trà dưa hấu
+  'traduahau.jpg': require('../../components/drink-images/traduahau.jpg'),
+  'traduahau1.jpg': require('../../components/drink-images/traduahau1.jpg'),
+  'traduahau2.jpg': require('../../components/drink-images/traduahau2.jpg'),
+
+  // trà bưởi
+  'trabuoi.jpg': require('../../components/drink-images/trabuoi.jpg'),
+  'trabuoi1.jpg': require('../../components/drink-images/trabuoi1.jpg'),
+  'trabuoi2.jpg': require('../../components/drink-images/trabuoi2.jpg'),
+
+  // trà xoài
+  'traxoai.jpg': require('../../components/drink-images/traxoai.jpg'),
+  'traxoai1.jpg': require('../../components/drink-images/traxoai1.jpg'),
+  'traxoai2.jpg': require('../../components/drink-images/traxoai2.jpg'),
+
+  // trà ổi hồng
+  'traoihong.jpg': require('../../components/drink-images/traoihong.jpg'),
+  'traoihong1.jpg': require('../../components/drink-images/traoihong1.jpg'),
+  'traoihong2.jpg': require('../../components/drink-images/traoihong2.jpg'),
+
+  // trà dâu
+  'tradau.jpg': require('../../components/drink-images/tradau.jpg'),
+  'tradau1.jpg': require('../../components/drink-images/tradau1.jpg'),
+  'tradau2.jpg': require('../../components/drink-images/tradau2.jpg'),
+
+  // trà tắc
+  'tratac.jpg': require('../../components/drink-images/tratac.jpg'),
+  'tratac1.jpg': require('../../components/drink-images/tratac1.jpg'),
+  'tratac2.jpg': require('../../components/drink-images/tratac2.jpg'),
+
+  // trà sữa hoa hồng
+  'trasuahoahong.jpg': require('../../components/drink-images/trasuahoahong.jpg'),
+  'trasuahoahong1.jpg': require('../../components/drink-images/trasuahoahong1.jpg'),
+  'trasuahoahong2.jpg': require('../../components/drink-images/trasuahoahong2.jpg'),
+
+  // trà sữa hoa nhài
+  'trasuahoanhai.jpg': require('../../components/drink-images/trasuahoanhai.jpg'),
+  'trasuahoanhai1.jpg': require('../../components/drink-images/trasuahoanhai1.jpg'),
+  'trasuahoanhai2.jpg': require('../../components/drink-images/trasuahoanhai2.jpg'),
+
+  // trà sữa sô cô la
+  'trasuasocola.jpg': require('../../components/drink-images/trasuasocola.jpg'),
+  'trasuasocola1.jpg': require('../../components/drink-images/trasuasocola1.jpg'),
+  'trasuasocola2.jpg': require('../../components/drink-images/trasuasocola2.jpg'),
+
+  // trà sữa cafe
+  'trasuacafe.jpg': require('../../components/drink-images/trasuacafe.jpg'),
+  'trasuacafe1.jpg': require('../../components/drink-images/trasuacafe1.jpg'),
+  'trasuacafe2.jpg': require('../../components/drink-images/trasuacafe2.jpg'),
+
+  // trà sữa khoai môn
+  'trasuakhoaimon.jpg': require('../../components/drink-images/trasuakhoaimon.jpg'),
+  'trasuakhoaimon1.jpg': require('../../components/drink-images/trasuakhoaimon1.jpg'),
+  'trasuakhoaimon2.jpg': require('../../components/drink-images/trasuakhoaimon2.jpg'),
+
+  // trà sữa thái đỏ
+  'trasuathaido.jpg': require('../../components/drink-images/trasuathaido.jpg'),
+  'trasuathaido1.jpg': require('../../components/drink-images/trasuathaido1.jpg'),
+  'trasuathaido2.jpg': require('../../components/drink-images/trasuathaido2.jpg'),
+
+  // trà sữa thái xanh
+  'trasuathaixanh.jpg': require('../../components/drink-images/trasuathaixanh.jpg'),
+  'trasuathaixanh1.jpg': require('../../components/drink-images/trasuathaixanh1.jpg'),
+  'trasuathaixanh2.jpg': require('../../components/drink-images/trasuathaixanh2.jpg'),
+
+  // cafe sữa tươi
+  'cafesuatuoi.jpg': require('../../components/drink-images/cafesuatuoi.jpg'),
+  'cafesuatuoi1.jpg': require('../../components/drink-images/cafesuatuoi1.jpg'),
+  'cafesuatuoi2.jpg': require('../../components/drink-images/cafesuatuoi2.jpg'),
+
+  // cafe muối
+  'cafemuoi.jpg': require('../../components/drink-images/cafemuoi.jpg'),
+  'cafemuoi1.jpg': require('../../components/drink-images/cafemuoi1.jpg'),
+  'cafemuoi2.jpg': require('../../components/drink-images/cafemuoi2.jpg'),
+
+  // cafe đen
+  'cafeden.jpg': require('../../components/drink-images/cafeden.jpg'),
+  'cafeden1.jpg': require('../../components/drink-images/cafeden1.jpg'),
+  'cafeden2.jpg': require('../../components/drink-images/cafeden2.jpg'),
+
+  // soda đào
+  'sodadao.jpg': require('../../components/drink-images/sodadao.jpg'),
+  'sodadao1.jpg': require('../../components/drink-images/sodadao1.jpg'),
+  'sodadao2.jpg': require('../../components/drink-images/sodadao2.jpg'),
+
+  // soda táo xanh
+  'sodataoxanh.jpg': require('../../components/drink-images/sodataoxanh.jpg'),
+  'sodataoxanh1.jpg': require('../../components/drink-images/sodataoxanh1.jpg'),
+  'sodataoxanh2.jpg': require('../../components/drink-images/sodataoxanh2.jpg'),
+
+  // soda nho
+  'sodanho.jpg': require('../../components/drink-images/sodanho.jpg'),
+  'sodanho1.jpg': require('../../components/drink-images/sodanho1.jpg'),
+  'sodanho2.jpg': require('../../components/drink-images/sodanho2.jpg'),
+
+  // trà sữa ô long
+  'trasuaolong.jpg': require('../../components/drink-images/trasuaolong.jpg'),
+  'trasuaolong1.jpg': require('../../components/drink-images/trasuaolong1.jpg'),
+  'trasuaolong2.jpg': require('../../components/drink-images/trasuaolong2.jpg'),
+
+  // fanta
+  'fanta.jpg': require('../../components/drink-images/fanta.jpg'),
+  'fanta1.jpg': require('../../components/drink-images/fanta1.jpg'),
+  'fanta2.jpg': require('../../components/drink-images/fanta2.jpg'),
+
+  // pepsi
+  'pepsi.jpg': require('../../components/drink-images/pepsi.jpg'),
+  'pepsi1.jpg': require('../../components/drink-images/pepsi1.jpg'),
+  'pepsi2.jpg': require('../../components/drink-images/pepsi2.jpg'),
+
+  // nước suối
+  'nuocsuoi.jpg': require('../../components/drink-images/nuocsuoi.jpg'),
+  'nuocsuoi1.jpg': require('../../components/drink-images/nuocsuoi1.jpg'),
+  'nuocsuoi2.jpg': require('../../components/drink-images/nuocsuoi2.jpg'),
+
+  // sting
+  'sting.jpg': require('../../components/drink-images/sting.jpg'),
+  'sting1.jpg': require('../../components/drink-images/sting1.jpg'),
+  'sting2.jpg': require('../../components/drink-images/sting2.jpg'),
+
+  // coca
+  'coca.jpg': require('../../components/drink-images/coca.jpg'),
+  'coca1.jpg': require('../../components/drink-images/coca1.jpg'),
+  'coca2.jpg': require('../../components/drink-images/coca2.jpg'),
+
+  // cappuccino
+  'cappuccino.jpg': require('../../components/drink-images/cappuccino.jpg'),
+  'cappuccino1.jpg': require('../../components/drink-images/cappuccino1.jpg'),
+  'cappuccino2.jpg': require('../../components/drink-images/cappuccino2.jpg'),
 };
 
 const DEFAULT_APOLOGY_TEMPLATES = [
