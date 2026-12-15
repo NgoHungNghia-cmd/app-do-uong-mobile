@@ -31,6 +31,7 @@ interface DrinkReviewsProps {
 
 export default function DrinkReviews({
   drinkId,
+  drinkName,
   apiBaseUrl = BASE_URL,
   currentUser,
   token,
@@ -112,7 +113,13 @@ export default function DrinkReviews({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ rating, comment: cleanComment }),
+          body: JSON.stringify({
+            drinkName,
+            userId: currentUserId,
+            userName: currentUser?.name || currentUser?.email || 'Khách hàng',
+            rating,
+            comment: cleanComment,
+          }),
         });
 
         if (res.ok) {

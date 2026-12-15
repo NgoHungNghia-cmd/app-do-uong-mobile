@@ -64,7 +64,7 @@ export default function MenuScreen() {
   const [catModalVisible, setCatModalVisible] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   // --- HẾT PHẦN 4 ---
-
+  
   // ==========================================================================
   // 5. STATE FORM THÊM / SỬA ĐỒ UỐNG (ẢNH CHÍNH, ẢNH PHỤ GALLERY & Ô NHẬP TAY)
   // ==========================================================================

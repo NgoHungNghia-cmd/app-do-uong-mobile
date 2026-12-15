@@ -1,3 +1,6 @@
+// ============================================================================
+// 1. IMPORT THƯ VIỆN & COMPONENT PHỤ THUỘC
+// ============================================================================
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -17,7 +20,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
 import DrinkCard, { DrinkItem, DrinkOptionsSelection } from '../../components/DrinkCard';
+// --- HẾT PHẦN 1 ---
 
+// ============================================================================
+// 2. CẤU HÌNH API, DANH MỤC MẶC ĐỊNH, HÌNH ẢNH & KHÓA LƯU TRỮ
+// ============================================================================
 import { API_BASE_URL as API_URL, BASE_URL as SERVER_BASE_URL } from '../../constants/api';
 const DEFAULT_CATEGORIES = ['Tất cả', 'Cà phê', 'Trà trái cây', 'Matcha'];
 const BANNER_DRINK_IMAGE = require('../../components/drink-images/tradaocamsa.png');
@@ -37,26 +44,74 @@ type MatMoDialogState = {
   iconBg: string;
   buttons: { text: string; variant?: 'primary' | 'secondary'; onPress?: () => void }[];
 };
+// --- HẾT PHẦN 2 ---
 
 export default function HomeScreen() {
+  // ==========================================================================
+  // 3. LẤY THÔNG TIN MÀN HÌNH, ROUTER, GIỎ HÀNG & QUYỀN NGƯỜI DÙNG
+  // ==========================================================================
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
   const { totalItems, addToCart } = useCart();
   const isAdmin = user?.role?.toString().trim().toLowerCase() === 'admin';
+  // --- HẾT PHẦN 3 ---
 
+  // ==========================================================================
+  // 4. STATE DANH SÁCH MÓN, DANH MỤC, TÌM KIẾM & LỌC MÓN NỔI BẬT (CHỤP BÁO CÁO)
+  // ==========================================================================
   const [drinks, setDrinks] = useState<DrinkItem[]>([]);
   const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [selectedCat, setSelectedCat] = useState('Tất cả');
   const [search, setSearch] = useState('');
+  const [customTrendingKeys, setCustomTrendingKeys] = useState<string[]>([]);
 
+  const sourceTrendingDrinks = useMemo(() => {
+    if (customTrendingKeys.length > 0) {
+      return drinks.filter((d, idx) =>
+        customTrendingKeys.includes(getDrinkKey(d, String(idx)))
+      );
+    }
+    return drinks.slice(0, 4);
+  }, [customTrendingKeys, drinks]);
+
+  const categories = useMemo(() => {
+    const merged: string[] = [...DEFAULT_CATEGORIES];
+    const pushUnique = (raw?: string) => {
+      const clean = (raw || '').trim();
+      if (!clean || clean === 'Tất cả') return;
+      const existed = merged.some((item) => item.toLowerCase() === clean.toLowerCase());
+      if (!existed) merged.push(clean);
+    };
+
+    customCategories.forEach(pushUnique);
+    drinks.forEach((d) => pushUnique(d.category));
+    return merged;
+  }, [customCategories, drinks]);
+
+  const featured = useMemo(
+    () =>
+      sourceTrendingDrinks.filter((d) => {
+        const matchCat = selectedCat === 'Tất cả' || d.category === selectedCat;
+        const matchQ = (d.name || '').toLowerCase().includes(search.toLowerCase());
+        return matchCat && matchQ;
+      }),
+    [sourceTrendingDrinks, selectedCat, search]
+  );
+  // --- HẾT PHẦN 4 ---
+
+  // ==========================================================================
+  // 5. STATE MODAL THÊM DANH MỤC & CHỌN MÓN "ĐANG ĐƯỢC MÊ" (ADMIN)
+  // ==========================================================================
   const [catModalVisible, setCatModalVisible] = useState(false);
   const [newCatName, setNewCatName] = useState('');
-
-  const [customTrendingKeys, setCustomTrendingKeys] = useState<string[]>([]);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [draftKeys, setDraftKeys] = useState<string[]>([]);
+  // --- HẾT PHẦN 5 ---
 
+  // ==========================================================================
+  // 6. HỘP THOẠI TÙY CHỈNH MÁT MƠ & THÔNG BÁO NỔI DƯỚI ĐÁY
+  // ==========================================================================
   const [dialog, setDialog] = useState<MatMoDialogState>({
     visible: false,
     tag: 'GIỎ HÀNG',
@@ -87,7 +142,11 @@ export default function HomeScreen() {
       }).start(() => setToastText(''));
     }, 2600);
   };
+  // --- HẾT PHẦN 6 ---
 
+  // ==========================================================================
+  // 7. TẢI DỮ LIỆU ĐỒ UỐNG TỪ SERVER & DANH MỤC / MÓN NỔI BẬT TỪ ASYNCSTORAGE
+  // ==========================================================================
   useEffect(() => {
     const u = user as any;
     const uKey = String(u?.id || u?._id || u?.email || u?.name || '');
@@ -130,7 +189,11 @@ export default function HomeScreen() {
         console.error('Lỗi lấy dữ liệu đồ uống:', error);
       });
   }, []);
+  // --- HẾT PHẦN 7 ---
 
+  // ==========================================================================
+  // 8. THÊM ĐỒ UỐNG VÀO GIỎ HÀNG
+  // ==========================================================================
   const handleOrder = (
     item: DrinkItem,
     qty = 1,
@@ -169,40 +232,11 @@ export default function HomeScreen() {
       ],
     });
   };
+  // --- HẾT PHẦN 8 ---
 
-  const sourceTrendingDrinks = useMemo(() => {
-    if (customTrendingKeys.length > 0) {
-      return drinks.filter((d, idx) =>
-        customTrendingKeys.includes(getDrinkKey(d, String(idx)))
-      );
-    }
-    return drinks.slice(0, 4);
-  }, [customTrendingKeys, drinks]);
-
-  const categories = useMemo(() => {
-    const merged: string[] = [...DEFAULT_CATEGORIES];
-    const pushUnique = (raw?: string) => {
-      const clean = (raw || '').trim();
-      if (!clean || clean === 'Tất cả') return;
-      const existed = merged.some((item) => item.toLowerCase() === clean.toLowerCase());
-      if (!existed) merged.push(clean);
-    };
-
-    customCategories.forEach(pushUnique);
-    drinks.forEach((d) => pushUnique(d.category));
-    return merged;
-  }, [customCategories, drinks]);
-
-  const featured = useMemo(
-    () =>
-      sourceTrendingDrinks.filter((d) => {
-        const matchCat = selectedCat === 'Tất cả' || d.category === selectedCat;
-        const matchQ = (d.name || '').toLowerCase().includes(search.toLowerCase());
-        return matchCat && matchQ;
-      }),
-    [sourceTrendingDrinks, selectedCat, search]
-  );
-
+  // ==========================================================================
+  // 9. XỬ LÝ THÊM DANH MỤC MỚI & CHỌN MÓN "ĐANG ĐƯỢC MÊ" (ADMIN)
+  // ==========================================================================
   const handleAddCategory = async () => {
     if (!isAdmin) return;
     const clean = newCatName.trim();
@@ -267,6 +301,7 @@ export default function HomeScreen() {
     () => drinks.find((d) => (d.name || '').toLowerCase().includes('đào')),
     [drinks]
   );
+  // --- HẾT PHẦN 9 ---
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -277,6 +312,9 @@ export default function HomeScreen() {
           { paddingTop: Math.max(insets.top + 16, 34) },
         ]}
       >
+        {/* ====================================================================
+            10. HEADER THƯƠNG HIỆU & NÚT GIỎ HÀNG
+           ==================================================================== */}
         <View style={styles.header}>
           <View style={styles.logoRow}>
             <View style={styles.logoIcon}>
@@ -296,7 +334,11 @@ export default function HomeScreen() {
             ) : null}
           </TouchableOpacity>
         </View>
+        {/* --- HẾT PHẦN 10 --- */}
 
+        {/* ====================================================================
+            11. THANH TÌM KIẾM & BANNER NỔI BẬT
+           ==================================================================== */}
         <View style={styles.searchBar}>
           <Ionicons name="search-outline" size={18} color="#7A827B" />
           <TextInput
@@ -339,7 +381,11 @@ export default function HomeScreen() {
             resizeMode="cover"
           />
         </View>
+        {/* --- HẾT PHẦN 11 --- */}
 
+        {/* ====================================================================
+            12. THANH LỌC DANH MỤC & NÚT "+ DANH MỤC" CHO ADMIN
+           ==================================================================== */}
         <View style={styles.catRow}>
           {categories.map((cat) => {
             const active = selectedCat === cat;
@@ -366,7 +412,11 @@ export default function HomeScreen() {
             </TouchableOpacity>
           ) : null}
         </View>
+        {/* --- HẾT PHẦN 12 --- */}
 
+        {/* ====================================================================
+            13. KHU VỰC "ĐANG ĐƯỢC MÊ" (DANH SÁCH MÓN NỔI BẬT)
+           ==================================================================== */}
         <View style={styles.sectionHeader}>
           <View>
             <Text style={styles.sectionSub}>CHỌN MÓN HÔM NAY</Text>
@@ -397,7 +447,11 @@ export default function HomeScreen() {
             />
           ))}
         </View>
+        {/* --- HẾT PHẦN 13 --- */}
 
+        {/* ====================================================================
+            14. KHU VỰC TIN TỨC & ƯU ĐÃI ("CÓ GÌ MỚI Ở MÁT MƠ?")
+           ==================================================================== */}
         <View style={styles.newsSection}>
           <Text style={styles.newsKicker}>TIN TỪ MÁT MƠ</Text>
           <Text style={styles.newsHeading}>Có gì mới ở Mát Mơ?</Text>
@@ -476,8 +530,12 @@ export default function HomeScreen() {
             </View>
           </TouchableOpacity>
         </View>
+        {/* --- HẾT PHẦN 14 --- */}
       </ScrollView>
 
+      {/* ======================================================================
+          15. HỘP THOẠI THÔNG BÁO, TOAST & CÁC MODAL CỦA ADMIN
+         ====================================================================== */}
       <Modal visible={dialog.visible} transparent animationType="fade">
         <View style={styles.dialogOverlay}>
           <View style={styles.dialogCard}>
@@ -626,6 +684,7 @@ export default function HomeScreen() {
           </View>
         </Modal>
       ) : null}
+      {/* --- HẾT PHẦN 15 --- */}
     </SafeAreaView>
   );
 }
