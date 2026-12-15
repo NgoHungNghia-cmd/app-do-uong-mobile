@@ -1,6 +1,3 @@
-// // ==========================================================================
-// // 1. IMPORT THƯ VIỆN, NGUỒN ẢNH TỪ ORDERS & COMPONENT ĐÁNH GIÁ
-// // ==========================================================================
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -12,6 +9,8 @@ import {
   Modal,
   ScrollView,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DrinkReviews from './DrinkReviews';
@@ -373,214 +372,224 @@ export default function DrinkCard({
       <Modal
         animationType="slide"
         transparent
+        statusBarTranslucent
         visible={modalVisible}
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {selectedImage ? (
-                <Image source={selectedImage} style={styles.detailImage} resizeMode="cover" />
-              ) : (
-                <View style={[styles.detailImage, styles.placeholderImage]}>
-                  <Text style={styles.placeholderText}>Chưa có ảnh món</Text>
-                </View>
-              )}
-
-              {subPhotos.length > 0 ? (
-                <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>Ảnh có sẵn</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {subPhotos.map((photo, idx) => {
-                      const isSelected = selectedImage === photo.source;
-                      return (
-                        <TouchableOpacity
-                          key={`${photo.key}-${idx}`}
-                          onPress={() => {
-                            setSelectedImage(photo.source);
-                            setActiveSubPhotoLabel(photo.label);
-                          }}
-                        >
-                          <Image
-                            source={photo.source}
-                            style={[styles.thumbImage, isSelected && styles.thumbActive]}
-                          />
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                  <Text style={styles.subPhotoHint}>Hiển thị ảnh phụ: {activeSubPhotoLabel}</Text>
-                </View>
-              ) : null}
-
-              <Text style={styles.detailName}>{activeDrink.name}</Text>
-              <Text style={styles.detailPrice}>{formatPrice(unitPrice)}</Text>
-              {subText ? <Text style={styles.detailSub}>{subText}</Text> : null}
-
-              {!isAdmin && showAddAction ? (
-                <>
-                  <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Chọn kích cỡ</Text>
-                    <View style={styles.optionRow}>
-                      {SIZE_OPTIONS.map((sz) => {
-                        const active = selectedSize === sz.label;
-                        return (
-                          <TouchableOpacity
-                            key={sz.label}
-                            style={[styles.optionChip, active && styles.optionChipActive]}
-                            onPress={() => setSelectedSize(sz.label)}
-                          >
-                            <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
-                              {sz.label}
-                              {sz.extraPrice > 0 ? ` (+${formatPrice(sz.extraPrice)})` : ''}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Chọn độ ngọt</Text>
-                    <View style={styles.optionRow}>
-                      {SWEETNESS_OPTIONS.map((sw) => {
-                        const active = selectedSweetness === sw;
-                        return (
-                          <TouchableOpacity
-                            key={sw}
-                            style={[styles.optionChip, active && styles.optionChipActive]}
-                            onPress={() => setSelectedSweetness(sw)}
-                          >
-                            <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
-                              {sw}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Đá (có đá / không đá)</Text>
-                    <View style={styles.optionRow}>
-                      {ICE_OPTIONS.map((ic) => {
-                        const active = selectedIce === ic;
-                        return (
-                          <TouchableOpacity
-                            key={ic}
-                            style={[styles.optionChip, active && styles.optionChipActive]}
-                            onPress={() => setSelectedIce(ic)}
-                          >
-                            <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
-                              {ic}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Thêm topping</Text>
-                    <View style={styles.optionRow}>
-                      {TOPPING_OPTIONS.map((tp) => {
-                        const active = selectedToppings.includes(tp.label);
-                        return (
-                          <TouchableOpacity
-                            key={tp.label}
-                            style={[styles.optionChip, active && styles.optionChipActive]}
-                            onPress={() => toggleTopping(tp.label)}
-                          >
-                            <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
-                              {tp.label} (+{formatPrice(tp.price)})
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Số lượng</Text>
-                    <View style={styles.qtyRow}>
-                      <TouchableOpacity style={styles.qtyBtn} onPress={() => changeQty(-1)}>
-                        <Text style={styles.qtyBtnText}>-</Text>
-                      </TouchableOpacity>
-                      <TextInput
-                        style={styles.qtyInput}
-                        keyboardType="number-pad"
-                        value={qtyText}
-                        onChangeText={(t) => setQtyText(t.replace(/[^0-9]/g, ''))}
-                        onBlur={() => setQtyText(String(getQty()))}
-                        maxLength={3}
-                      />
-                      <TouchableOpacity style={styles.qtyBtn} onPress={() => changeQty(1)}>
-                        <Text style={styles.qtyBtnText}>+</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                </>
-              ) : null}
-
-              <DrinkReviews
-                drinkId={activeDrink._id || activeDrink.id}
-                drinkName={activeDrink.name}
-                apiBaseUrl={apiBaseUrl}
-                currentUser={currentUser}
-                token={authToken}
-              />
-            </ScrollView>
-
-            <View
-              style={[
-                styles.modalActions,
-                { paddingBottom: Math.max(insets.bottom, 12) + 6 },
-              ]}
-            >
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.closeBtn]}
-                onPress={() => setModalVisible(false)}
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={{ width: '100%', flex: 1, justifyContent: 'flex-end' }}
+          >
+            <View style={[styles.modalSheet, { maxHeight: '88%' }]}>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ paddingBottom: 24 }}
               >
-                <Text style={styles.closeBtnText}>Đóng</Text>
-              </TouchableOpacity>
+                {selectedImage ? (
+                  <Image source={selectedImage} style={styles.detailImage} resizeMode="cover" />
+                ) : (
+                  <View style={[styles.detailImage, styles.placeholderImage]}>
+                    <Text style={styles.placeholderText}>Chưa có ảnh món</Text>
+                  </View>
+                )}
 
-              {isAdmin ? (
-                <>
-                  {onEdit ? (
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.editBtn]}
-                      onPress={() => {
-                        setModalVisible(false);
-                        onEdit(activeDrink);
-                      }}
-                    >
-                      <Text style={styles.lightBtnText}>Sửa</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                  {onDelete ? (
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.deleteBtn]}
-                      onPress={() => {
-                        setModalVisible(false);
-                        onDelete(activeDrink);
-                      }}
-                    >
-                      <Text style={styles.lightBtnText}>Xóa</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </>
-              ) : showAddAction ? (
+                {subPhotos.length > 0 ? (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Ảnh có sẵn</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      {subPhotos.map((photo, idx) => {
+                        const isSelected = selectedImage === photo.source;
+                        return (
+                          <TouchableOpacity
+                            key={`${photo.key}-${idx}`}
+                            onPress={() => {
+                              setSelectedImage(photo.source);
+                              setActiveSubPhotoLabel(photo.label);
+                            }}
+                          >
+                            <Image
+                              source={photo.source}
+                              style={[styles.thumbImage, isSelected && styles.thumbActive]}
+                            />
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                    <Text style={styles.subPhotoHint}>Hiển thị ảnh phụ: {activeSubPhotoLabel}</Text>
+                  </View>
+                ) : null}
+
+                <Text style={styles.detailName}>{activeDrink.name}</Text>
+                <Text style={styles.detailPrice}>{formatPrice(unitPrice)}</Text>
+                {subText ? <Text style={styles.detailSub}>{subText}</Text> : null}
+
+                {!isAdmin && showAddAction ? (
+                  <>
+                    <View style={styles.section}>
+                      <Text style={styles.sectionTitle}>Chọn kích cỡ</Text>
+                      <View style={styles.optionRow}>
+                        {SIZE_OPTIONS.map((sz) => {
+                          const active = selectedSize === sz.label;
+                          return (
+                            <TouchableOpacity
+                              key={sz.label}
+                              style={[styles.optionChip, active && styles.optionChipActive]}
+                              onPress={() => setSelectedSize(sz.label)}
+                            >
+                              <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
+                                {sz.label}
+                                {sz.extraPrice > 0 ? ` (+${formatPrice(sz.extraPrice)})` : ''}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    <View style={styles.section}>
+                      <Text style={styles.sectionTitle}>Chọn độ ngọt</Text>
+                      <View style={styles.optionRow}>
+                        {SWEETNESS_OPTIONS.map((sw) => {
+                          const active = selectedSweetness === sw;
+                          return (
+                            <TouchableOpacity
+                              key={sw}
+                              style={[styles.optionChip, active && styles.optionChipActive]}
+                              onPress={() => setSelectedSweetness(sw)}
+                            >
+                              <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
+                                {sw}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    <View style={styles.section}>
+                      <Text style={styles.sectionTitle}>Đá (có đá / không đá)</Text>
+                      <View style={styles.optionRow}>
+                        {ICE_OPTIONS.map((ic) => {
+                          const active = selectedIce === ic;
+                          return (
+                            <TouchableOpacity
+                              key={ic}
+                              style={[styles.optionChip, active && styles.optionChipActive]}
+                              onPress={() => setSelectedIce(ic)}
+                            >
+                              <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
+                                {ic}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    <View style={styles.section}>
+                      <Text style={styles.sectionTitle}>Thêm topping</Text>
+                      <View style={styles.optionRow}>
+                        {TOPPING_OPTIONS.map((tp) => {
+                          const active = selectedToppings.includes(tp.label);
+                          return (
+                            <TouchableOpacity
+                              key={tp.label}
+                              style={[styles.optionChip, active && styles.optionChipActive]}
+                              onPress={() => toggleTopping(tp.label)}
+                            >
+                              <Text style={[styles.optionChipText, active && styles.optionChipTextActive]}>
+                                {tp.label} (+{formatPrice(tp.price)})
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    <View style={styles.section}>
+                      <Text style={styles.sectionTitle}>Số lượng</Text>
+                      <View style={styles.qtyRow}>
+                        <TouchableOpacity style={styles.qtyBtn} onPress={() => changeQty(-1)}>
+                          <Text style={styles.qtyBtnText}>-</Text>
+                        </TouchableOpacity>
+                        <TextInput
+                          style={styles.qtyInput}
+                          keyboardType="number-pad"
+                          value={qtyText}
+                          onChangeText={(t) => setQtyText(t.replace(/[^0-9]/g, ''))}
+                          onBlur={() => setQtyText(String(getQty()))}
+                          maxLength={3}
+                        />
+                        <TouchableOpacity style={styles.qtyBtn} onPress={() => changeQty(1)}>
+                          <Text style={styles.qtyBtnText}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </>
+                ) : null}
+
+                <DrinkReviews
+                  drinkId={activeDrink._id || activeDrink.id}
+                  drinkName={activeDrink.name}
+                  apiBaseUrl={apiBaseUrl}
+                  currentUser={currentUser}
+                  token={authToken}
+                />
+              </ScrollView>
+
+              <View
+                style={[
+                  styles.modalActions,
+                  { paddingBottom: Math.max(insets.bottom, 12) + 6 },
+                ]}
+              >
                 <TouchableOpacity
-                  style={[styles.actionBtn, styles.confirmBtn]}
-                  onPress={handleModalAdd}
+                  style={[styles.actionBtn, styles.closeBtn]}
+                  onPress={() => setModalVisible(false)}
                 >
-                  <Text style={styles.confirmBtnText}>
-                    Đặt món · {formatPrice(totalCalculated)}
-                  </Text>
+                  <Text style={styles.closeBtnText}>Đóng</Text>
                 </TouchableOpacity>
-              ) : null}
+
+                {isAdmin ? (
+                  <>
+                    {onEdit ? (
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.editBtn]}
+                        onPress={() => {
+                          setModalVisible(false);
+                          onEdit(activeDrink);
+                        }}
+                      >
+                        <Text style={styles.lightBtnText}>Sửa</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    {onDelete ? (
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.deleteBtn]}
+                        onPress={() => {
+                          setModalVisible(false);
+                          onDelete(activeDrink);
+                        }}
+                      >
+                        <Text style={styles.lightBtnText}>Xóa</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </>
+                ) : showAddAction ? (
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.confirmBtn]}
+                    onPress={handleModalAdd}
+                  >
+                    <Text style={styles.confirmBtnText}>
+                      Đặt món · {formatPrice(totalCalculated)}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
       {/* // ================================================================== */}
