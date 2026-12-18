@@ -17,7 +17,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
@@ -45,17 +45,22 @@ type MatMoDialogState = {
 
 export default function MenuScreen() {
   // ==========================================================================
-  // 3. LẤY THÔNG TIN MÀN HÌNH, ROUTER, GIỎ HÀNG & QUYỀN NGƯỜI DÙNG
+  // 3. LẤY THÔNG TIN MÀN HÌNH, ROUTER, PARAMS, GIỎ HÀNG & QUYỀN NGƯỜI DÙNG
   // ==========================================================================
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const {
+    drinkId: paramDrinkId,
+    q: paramQuery,
+    openDetail: paramOpenDetail,
+  } = useLocalSearchParams<{ drinkId?: string; q?: string; openDetail?: string }>();
   const { user } = useAuth();
   const { totalItems, addToCart } = useCart();
   const isAdmin = user?.role?.toString().trim().toLowerCase() === 'admin';
   // --- HẾT PHẦN 3 ---
 
   // ==========================================================================
-  // 4. STATE DANH SÁCH ĐỒ UỐNG, LỌC DANH MỤC & TÌM KIẾM
+  // 4. STATE DANH SÁCH ĐỒ UỐNG, LỌC DANH MỤC, TÌM KIẾM & CHI TIẾT MÓN
   // ==========================================================================
   const [drinks, setDrinks] = useState<DrinkItem[]>([]);
   const [customCategories, setCustomCategories] = useState<string[]>([]);
@@ -63,8 +68,10 @@ export default function MenuScreen() {
   const [search, setSearch] = useState('');
   const [catModalVisible, setCatModalVisible] = useState(false);
   const [newCatName, setNewCatName] = useState('');
+  const [detailDrink, setDetailDrink] = useState<DrinkItem | null>(null);
+  const lastOpenedKeyRef = useRef<string>('');
   // --- HẾT PHẦN 4 ---
-  
+
   // ==========================================================================
   // 5. STATE FORM THÊM / SỬA ĐỒ UỐNG (ẢNH CHÍNH, ẢNH PHỤ GALLERY & Ô NHẬP TAY)
   // ==========================================================================
@@ -110,18 +117,11 @@ export default function MenuScreen() {
 
   const showBottomToast = (msg: string) => {
     setToastText(msg);
-    Animated.timing(toastAnim, {
-      toValue: 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start();
-
+    Animated.timing(toastAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start();
     setTimeout(() => {
-      Animated.timing(toastAnim, {
-        toValue: 70,
-        duration: 200,
-        useNativeDriver: true,
-      }).start(() => setToastText(''));
+      Animated.timing(toastAnim, { toValue: 70, duration: 200, useNativeDriver: true }).start(() =>
+        setToastText('')
+      );
     }, 2600);
   };
 
@@ -138,7 +138,7 @@ export default function MenuScreen() {
   // --- HẾT PHẦN 6B ---
 
   // ==========================================================================
-  // 7. TẢI DANH SÁCH ĐỒ UỐNG TỪ SERVER & KÉO XUỐNG LÀM MỚI (PULL TO REFRESH)
+  // 7. TẢI DANH SÁCH ĐỒ UỐNG, KÉO LÀM MỚI & BẮT PARAMS TỪ TRANG CHỦ
   // ==========================================================================
   const [refreshing, setRefreshing] = useState(false);
 
@@ -146,9 +146,7 @@ export default function MenuScreen() {
     try {
       const res = await fetch(`${API_URL}/drinks`);
       const data = await res.json();
-      if (Array.isArray(data)) {
-        setDrinks(data);
-      }
+      if (Array.isArray(data)) setDrinks(data);
     } catch (err) {
       console.error('Lỗi tải danh sách đồ uống:', err);
     }
@@ -168,15 +166,39 @@ export default function MenuScreen() {
     fetchDrinks();
     AsyncStorage.getItem(CUSTOM_CATEGORIES_STORAGE_KEY)
       .then((saved: string | null) => {
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            setCustomCategories(parsed.filter((c) => typeof c === 'string' && c.trim()));
-          }
+        if (!saved) return;
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setCustomCategories(parsed.filter((c) => typeof c === 'string' && c.trim()));
         }
       })
       .catch(() => {});
   }, [fetchDrinks]);
+
+  useEffect(() => {
+    if (typeof paramQuery === 'string' && paramQuery.trim()) {
+      setSearch(paramQuery.trim());
+    }
+  }, [paramQuery]);
+
+  useEffect(() => {
+    if (paramOpenDetail !== '1' || !drinks.length) return;
+    const openKey = `${paramDrinkId || ''}|${paramQuery || ''}`;
+    if (!openKey.replace('|', '') || lastOpenedKeyRef.current === openKey) return;
+
+    const found = drinks.find((d) => {
+      const idMatch = paramDrinkId && String(d._id || d.id || '') === String(paramDrinkId);
+      const nameMatch =
+        paramQuery && (d.name || '').toLowerCase().includes(String(paramQuery).toLowerCase());
+      return Boolean(idMatch || nameMatch);
+    });
+
+    if (found) {
+      lastOpenedKeyRef.current = openKey;
+      setSelectedCat('Tất cả');
+      setDetailDrink(found);
+    }
+  }, [drinks, paramDrinkId, paramQuery, paramOpenDetail]);
   // --- HẾT PHẦN 7 ---
 
   // ==========================================================================
@@ -213,61 +235,27 @@ export default function MenuScreen() {
   // 9. CHỤP / CHỌN ẢNH CHÍNH & THÊM / XÓA ẢNH PHỤ (VIẾT TAY & THƯ VIỆN)
   // ==========================================================================
   const applySelectedAsset = (asset: ImagePicker.ImagePickerAsset) => {
-    const dataUri = asset.base64
-      ? `data:image/jpeg;base64,${asset.base64}`
-      : asset.uri;
-    setImage(dataUri);
+    setImage(asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri);
   };
 
   const takePhotoWithCamera = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      openDialog(
-        'QUYỀN TRUY CẬP',
-        'Thiếu quyền',
-        'Vui lòng cấp quyền sử dụng camera trên điện thoại.',
-        'camera-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('QUYỀN TRUY CẬP', 'Thiếu quyền', 'Vui lòng cấp quyền sử dụng camera trên điện thoại.', 'camera-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
       return;
     }
-
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      quality: 0.6,
-      base64: true,
-    });
-
-    if (!result.canceled && result.assets?.[0]) {
-      applySelectedAsset(result.assets[0]);
-    }
+    const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, quality: 0.6, base64: true });
+    if (!result.canceled && result.assets?.[0]) applySelectedAsset(result.assets[0]);
   };
 
   const pickImageFromDevice = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      openDialog(
-        'QUYỀN TRUY CẬP',
-        'Thiếu quyền',
-        'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.',
-        'image-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('QUYỀN TRUY CẬP', 'Thiếu quyền', 'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.', 'image-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
       return;
     }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.6,
-      base64: true,
-    });
-
-    if (!result.canceled && result.assets?.[0]) {
-      applySelectedAsset(result.assets[0]);
-    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.6, base64: true });
+    if (!result.canceled && result.assets?.[0]) applySelectedAsset(result.assets[0]);
   };
 
   const addGalleryByText = () => {
@@ -280,30 +268,13 @@ export default function MenuScreen() {
   const addGalleryImageFromDevice = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      openDialog(
-        'QUYỀN TRUY CẬP',
-        'Thiếu quyền',
-        'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.',
-        'image-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('QUYỀN TRUY CẬP', 'Thiếu quyền', 'Vui lòng cấp quyền truy cập thư viện ảnh trên điện thoại.', 'image-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
       return;
     }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.6,
-      base64: true,
-    });
-
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.6, base64: true });
     if (!result.canceled && result.assets?.[0]) {
       const asset = result.assets[0];
-      const dataUri = asset.base64
-        ? `data:image/jpeg;base64,${asset.base64}`
-        : asset.uri;
-      setGallery((prev) => [...prev, dataUri]);
+      setGallery((prev) => [...prev, asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri]);
     }
   };
 
@@ -317,27 +288,12 @@ export default function MenuScreen() {
   // ==========================================================================
   const handleSaveDrink = async () => {
     if (!name.trim() || !price.trim()) {
-      openDialog(
-        'THỰC ĐƠN',
-        'Thiếu thông tin',
-        'Vui lòng nhập tên món và giá.',
-        'alert-circle-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('THỰC ĐƠN', 'Thiếu thông tin', 'Vui lòng nhập tên món và giá.', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
       return;
     }
-
     const numericPrice = Number(price.replace(/[^0-9]/g, ''));
     if (!numericPrice || numericPrice <= 0) {
-      openDialog(
-        'THỰC ĐƠN',
-        'Giá không hợp lệ',
-        'Giá món phải lớn hơn 0.',
-        'alert-circle-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('THỰC ĐƠN', 'Giá không hợp lệ', 'Giá món phải lớn hơn 0.', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
       return;
     }
 
@@ -355,54 +311,26 @@ export default function MenuScreen() {
     try {
       setSaving(true);
       const drinkId = editingDrink?._id || editingDrink?.id;
-      const url = drinkId ? `${API_URL}/drinks/${drinkId}` : `${API_URL}/drinks`;
-      const method = drinkId ? 'PUT' : 'POST';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (user?.token) headers.Authorization = `Bearer ${user.token}`;
 
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (user?.token) {
-        headers.Authorization = `Bearer ${user.token}`;
-      }
-
-      const res = await fetch(url, {
-        method,
+      const res = await fetch(drinkId ? `${API_URL}/drinks/${drinkId}` : `${API_URL}/drinks`, {
+        method: drinkId ? 'PUT' : 'POST',
         headers,
         body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
-        openDialog(
-          'THỰC ĐƠN',
-          'Không thể lưu',
-          data.message || data.error || 'Lỗi lưu đồ uống.',
-          'alert-circle-outline',
-          '#F6E3C8',
-          [{ text: 'OK', variant: 'primary' }]
-        );
+        openDialog('THỰC ĐƠN', 'Không thể lưu', data.message || data.error || 'Lỗi lưu đồ uống.', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
         return;
       }
 
       setFormVisible(false);
       await fetchDrinks();
       showBottomToast(drinkId ? `Đã cập nhật món "${payload.name}"` : `Đã thêm món "${payload.name}"`);
-      openDialog(
-        'THỰC ĐƠN',
-        'Thành công',
-        drinkId ? 'Đã cập nhật món.' : 'Đã thêm món mới.',
-        'checkmark-circle-outline',
-        '#DDF268',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('THỰC ĐƠN', 'Thành công', drinkId ? 'Đã cập nhật món.' : 'Đã thêm món mới.', 'checkmark-circle-outline', '#DDF268', [{ text: 'OK', variant: 'primary' }]);
     } catch (err: any) {
-      openDialog(
-        'THỰC ĐƠN',
-        'Lỗi kết nối',
-        err?.message || 'Không gửi được dữ liệu lên server.',
-        'alert-circle-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('THỰC ĐƠN', 'Lỗi kết nối', err?.message || 'Không gửi được dữ liệu lên server.', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
     } finally {
       setSaving(false);
     }
@@ -411,49 +339,20 @@ export default function MenuScreen() {
   const handleDeleteDrink = async (drink: DrinkItem) => {
     const drinkId = drink._id || drink.id;
     if (!drinkId) return;
-
     try {
       const headers: Record<string, string> = {};
-      if (user?.token) {
-        headers.Authorization = `Bearer ${user.token}`;
-      }
-
-      const res = await fetch(`${API_URL}/drinks/${drinkId}`, {
-        method: 'DELETE',
-        headers,
-      });
+      if (user?.token) headers.Authorization = `Bearer ${user.token}`;
+      const res = await fetch(`${API_URL}/drinks/${drinkId}`, { method: 'DELETE', headers });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        openDialog(
-          'THỰC ĐƠN',
-          'Không thể xóa',
-          data.message || data.error || 'Lỗi xóa món.',
-          'alert-circle-outline',
-          '#F6E3C8',
-          [{ text: 'OK', variant: 'primary' }]
-        );
+        openDialog('THỰC ĐƠN', 'Không thể xóa', data.message || data.error || 'Lỗi xóa món.', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
         return;
       }
-
       await fetchDrinks();
       showBottomToast(`Đã xóa "${drink.name}" khỏi thực đơn`);
-      openDialog(
-        'THỰC ĐƠN',
-        'Đã xóa',
-        `Đã xóa "${drink.name}".`,
-        'trash-outline',
-        '#E5F2DC',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('THỰC ĐƠN', 'Đã xóa', `Đã xóa "${drink.name}".`, 'trash-outline', '#E5F2DC', [{ text: 'OK', variant: 'primary' }]);
     } catch (err: any) {
-      openDialog(
-        'THỰC ĐƠN',
-        'Lỗi kết nối',
-        err?.message || 'Không xóa được món.',
-        'alert-circle-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('THỰC ĐƠN', 'Lỗi kết nối', err?.message || 'Không xóa được món.', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
     }
   };
   // --- HẾT PHẦN 10 ---
@@ -461,22 +360,16 @@ export default function MenuScreen() {
   // ==========================================================================
   // 11. THÊM MÓN VÀO GIỎ HÀNG & GỬI ĐƠN HÀNG KÈM THÔNG TIN GIAO HÀNG
   // ==========================================================================
-  const handleOrder = (
-    item: DrinkItem,
-    qty = 1,
-    options?: DrinkOptionsSelection
-  ) => {
+  const handleOrder = (item: DrinkItem, qty = 1, options?: DrinkOptionsSelection) => {
     const quantity = Math.max(1, Number(qty) || 1);
     const basePrice = Number(item.price || 0);
     const unitPrice = options?.unitPrice ?? basePrice;
-    const extraPrice = Math.max(0, unitPrice - basePrice);
-
     addToCart({
       drinkId: String(item._id || item.id || item.name),
       name: item.name,
       image: item.image || item.imageUrl || '',
       basePrice,
-      extraPrice,
+      extraPrice: Math.max(0, unitPrice - basePrice),
       size: options?.size || 'M',
       sweetness: options?.sweetness || 'Vừa',
       ice: options?.ice || 'Đá thường',
@@ -485,18 +378,10 @@ export default function MenuScreen() {
 
     const buyerName = user?.name || user?.email || 'Khách hàng';
     showBottomToast(`${buyerName} đã thêm ${quantity}x ${item.name} vào giỏ`);
-
-    openDialog(
-      'GIỎ HÀNG',
-      'Đã thêm vào giỏ hàng',
-      `${quantity}x ${item.name} đã được thêm vào giỏ.`,
-      'bag-outline',
-      '#DDF268',
-      [
-        { text: 'Xem tiếp', variant: 'secondary' },
-        { text: 'Mở giỏ hàng', variant: 'primary', onPress: () => router.push('/cart' as any) },
-      ]
-    );
+    openDialog('GIỎ HÀNG', 'Đã thêm vào giỏ hàng', `${quantity}x ${item.name} đã được thêm vào giỏ.`, 'bag-outline', '#DDF268', [
+      { text: 'Xem tiếp', variant: 'secondary' },
+      { text: 'Mở giỏ hàng', variant: 'primary', onPress: () => router.push('/cart' as any) },
+    ]);
   };
 
   const submitOrderWithDelivery = async (deliveryInfo: DeliveryInfo) => {
@@ -505,43 +390,22 @@ export default function MenuScreen() {
     const quantity = Math.max(1, Number(qty) || 1);
     const unitPrice = options?.unitPrice ?? Number(item.price || 0);
     const totalAmount = options?.totalPrice ?? unitPrice * quantity;
-    const itemImage = item.image || item.imageUrl || '';
-
     const optionSummary = options
-      ? ` [${options.size}, ${options.sweetness}, ${options.ice}${
-          options.toppings.length ? ', topping: ' + options.toppings.join(', ') : ''
-        }]`
+      ? ` [${options.size}, ${options.sweetness}, ${options.ice}${options.toppings.length ? ', topping: ' + options.toppings.join(', ') : ''}]`
       : '';
 
     try {
       setPlacingOrder(true);
       const res = await fetch(`${API_URL}/orders`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${user.token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
         body: JSON.stringify({
           status: 'Đang xử lý',
           recipientName: deliveryInfo.recipientName,
           phone: deliveryInfo.phone,
           address: deliveryInfo.address,
-          deliveryInfo: {
-            recipientName: deliveryInfo.recipientName,
-            phone: deliveryInfo.phone,
-            address: deliveryInfo.address,
-            note: deliveryInfo.note || '',
-          },
-          items: [
-            {
-              drinkId: item._id || item.id,
-              drinkName: `${item.name}${optionSummary}`,
-              image: itemImage,
-              quantity,
-              price: unitPrice,
-              options,
-            },
-          ],
+          deliveryInfo: { ...deliveryInfo, note: deliveryInfo.note || '' },
+          items: [{ drinkId: item._id || item.id, drinkName: `${item.name}${optionSummary}`, image: item.image || item.imageUrl || '', quantity, price: unitPrice, options }],
           totalAmount,
         }),
       });
@@ -550,23 +414,9 @@ export default function MenuScreen() {
 
       setPendingOrder(null);
       showBottomToast(`${deliveryInfo.recipientName} vừa đặt ${quantity}x ${item.name}`);
-      openDialog(
-        'ĐƠN HÀNG',
-        'Đã ghi nhận đơn hàng',
-        `Đơn ${data.orderCode || ''} cho ${deliveryInfo.recipientName} đang xử lý và sẽ giao tới: ${deliveryInfo.address} (${deliveryInfo.phone}).`,
-        'receipt-outline',
-        '#DDF268',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('ĐƠN HÀNG', 'Đã ghi nhận đơn hàng', `Đơn ${data.orderCode || ''} cho ${deliveryInfo.recipientName} đang xử lý và sẽ giao tới: ${deliveryInfo.address} (${deliveryInfo.phone}).`, 'receipt-outline', '#DDF268', [{ text: 'OK', variant: 'primary' }]);
     } catch (err: any) {
-      openDialog(
-        'ĐƠN HÀNG',
-        'Lỗi đặt hàng',
-        err?.message || 'Có lỗi xảy ra',
-        'alert-circle-outline',
-        '#F6E3C8',
-        [{ text: 'OK', variant: 'primary' }]
-      );
+      openDialog('ĐƠN HÀNG', 'Lỗi đặt hàng', err?.message || 'Có lỗi xảy ra', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
     } finally {
       setPlacingOrder(false);
     }
@@ -577,14 +427,12 @@ export default function MenuScreen() {
   // 12. DANH SÁCH DANH MỤC ĐỘNG & LỌC DANH SÁCH MÓN
   // ==========================================================================
   const categories = useMemo(() => {
-    const merged: string[] = [...DEFAULT_CATEGORIES];
+    const merged = [...DEFAULT_CATEGORIES];
     const pushUnique = (raw?: string) => {
       const clean = (raw || '').trim();
       if (!clean || clean === 'Tất cả') return;
-      const existed = merged.some((item) => item.toLowerCase() === clean.toLowerCase());
-      if (!existed) merged.push(clean);
+      if (!merged.some((item) => item.toLowerCase() === clean.toLowerCase())) merged.push(clean);
     };
-
     customCategories.forEach(pushUnique);
     drinks.forEach((d) => pushUnique(d.category));
     return merged;
@@ -594,9 +442,7 @@ export default function MenuScreen() {
     if (!isAdmin) return;
     const clean = newCatName.trim();
     if (!clean) {
-      openDialog('THỰC ĐƠN', 'Thiếu tên danh mục', 'Vui lòng nhập tên danh mục.', 'alert-circle-outline', '#F6E3C8', [
-        { text: 'OK', variant: 'primary' },
-      ]);
+      openDialog('THỰC ĐƠN', 'Thiếu tên danh mục', 'Vui lòng nhập tên danh mục.', 'alert-circle-outline', '#F6E3C8', [{ text: 'OK', variant: 'primary' }]);
       return;
     }
 
@@ -623,12 +469,7 @@ export default function MenuScreen() {
   };
 
   const filteredDrinks = useMemo(
-    () =>
-      drinks.filter((d) => {
-        const matchCat = selectedCat === 'Tất cả' || d.category === selectedCat;
-        const matchQ = (d.name || '').toLowerCase().includes(search.toLowerCase());
-        return matchCat && matchQ;
-      }),
+    () => drinks.filter((d) => (selectedCat === 'Tất cả' || d.category === selectedCat) && (d.name || '').toLowerCase().includes(search.toLowerCase())),
     [drinks, selectedCat, search]
   );
   // --- HẾT PHẦN 12 ---
@@ -637,41 +478,21 @@ export default function MenuScreen() {
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingTop: Math.max(insets.top + 16, 34) },
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={['#173324']}
-            tintColor="#173324"
-            progressBackgroundColor="#FAF8F3"
-          />
-        }
+        contentContainerStyle={[styles.scroll, { paddingTop: Math.max(insets.top + 16, 34) }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#173324']} tintColor="#173324" progressBackgroundColor="#FAF8F3" />}
       >
-        {/* ====================================================================
-            13. HEADER THỰC ĐƠN, NÚT GIỎ HÀNG & NÚT "+ THÊM MÓN" CHO ADMIN
-           ==================================================================== */}
+        {/* 13. HEADER */}
         <View style={styles.topRow}>
           <View>
             <Text style={styles.kicker}>MÁT MƠ / MENU</Text>
             <Text style={styles.title}>Thực đơn</Text>
             <Text style={styles.subTitle}>Chọn một ly cho ngày thêm vui.</Text>
           </View>
-
           <View style={styles.headerRightRow}>
-            <TouchableOpacity
-              style={styles.cartBtn}
-              onPress={() => router.push('/cart' as any)}
-            >
+            <TouchableOpacity style={styles.cartBtn} onPress={() => router.push('/cart' as any)}>
               <Ionicons name="bag-handle-outline" size={17} color="#183526" />
-              <Text style={styles.cartBtnText}>
-                Giỏ{totalItems > 0 ? ` (${totalItems})` : ''}
-              </Text>
+              <Text style={styles.cartBtnText}>Giỏ{totalItems > 0 ? ` (${totalItems})` : ''}</Text>
             </TouchableOpacity>
-
             {isAdmin ? (
               <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
                 <Text style={styles.addBtnText}>+ Thêm món</Text>
@@ -679,57 +500,33 @@ export default function MenuScreen() {
             ) : null}
           </View>
         </View>
-        {/* --- HẾT PHẦN 13 --- */}
 
-        {/* ====================================================================
-            14. THANH TÌM KIẾM & BỘ LỌC DANH MỤC
-           ==================================================================== */}
+        {/* 14. TÌM KIẾM & DANH MỤC */}
         <View style={styles.searchBar}>
           <Ionicons name="search-outline" size={18} color="#7A827B" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Tìm món bạn thích..."
-            placeholderTextColor="#7A827B"
-            value={search}
-            onChangeText={setSearch}
-          />
+          <TextInput style={styles.searchInput} placeholder="Tìm món bạn thích..." placeholderTextColor="#7A827B" value={search} onChangeText={setSearch} />
         </View>
 
         <View style={styles.catRow}>
           {categories.map((cat) => {
             const active = selectedCat === cat;
             return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.catChip, active && styles.catChipActive]}
-                onPress={() => setSelectedCat(cat)}
-              >
+              <TouchableOpacity key={cat} style={[styles.catChip, active && styles.catChipActive]} onPress={() => setSelectedCat(cat)}>
                 <Text style={[styles.catText, active && styles.catTextActive]}>{cat}</Text>
               </TouchableOpacity>
             );
           })}
           {isAdmin ? (
-            <TouchableOpacity
-              style={styles.addCatChip}
-              onPress={() => {
-                setNewCatName('');
-                setCatModalVisible(true);
-              }}
-            >
+            <TouchableOpacity style={styles.addCatChip} onPress={() => { setNewCatName(''); setCatModalVisible(true); }}>
               <Ionicons name="add" size={15} color="#173324" />
               <Text style={styles.addCatText}>Danh mục</Text>
             </TouchableOpacity>
           ) : null}
         </View>
-        {/* --- HẾT PHẦN 14 --- */}
 
-        {/* ====================================================================
-            15. LƯỚI HIỂN THỊ CÁC THẺ ĐỒ UỐNG (DRINKCARD)
-           ==================================================================== */}
+        {/* 15. LƯỚI MÓN */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>
-            {selectedCat === 'Tất cả' ? 'Tất cả đồ uống' : selectedCat}
-          </Text>
+          <Text style={styles.sectionTitle}>{selectedCat === 'Tất cả' ? 'Tất cả đồ uống' : selectedCat}</Text>
           <Text style={styles.countText}>{filteredDrinks.length} món</Text>
         </View>
 
@@ -748,80 +545,26 @@ export default function MenuScreen() {
             />
           ))}
         </View>
-        {/* --- HẾT PHẦN 15 --- */}
       </ScrollView>
 
-      {/* ======================================================================
-          16. MODAL THÊM / SỬA ĐỒ UỐNG (NHẬP THÔNG TIN, ẢNH CHÍNH & ẢNH PHỤ)
-         ====================================================================== */}
-      <Modal
-        animationType="slide"
-        transparent
-        visible={formVisible}
-        onRequestClose={() => setFormVisible(false)}
-      >
+      {/* 16. MODAL THÊM / SỬA ĐỒ UỐNG */}
+      <Modal animationType="slide" transparent visible={formVisible} onRequestClose={() => setFormVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              <Text style={styles.modalTitle}>
-                {editingDrink ? 'Sửa đồ uống' : 'Thêm đồ uống'}
-              </Text>
-
-              <TextInput
-                style={styles.input}
-                placeholder="Tên món"
-                placeholderTextColor="#7A827B"
-                value={name}
-                onChangeText={setName}
-              />
-
-              <TextInput
-                style={styles.input}
-                placeholder="Mô tả (VD: Trà đen · Đào · Sả)"
-                placeholderTextColor="#7A827B"
-                value={subtitle}
-                onChangeText={setSubtitle}
-              />
-
-              <TextInput
-                style={styles.input}
-                placeholder="Giá (VD: 45000)"
-                placeholderTextColor="#7A827B"
-                keyboardType="number-pad"
-                value={price}
-                onChangeText={setPrice}
-              />
-
-              <TextInput
-                style={styles.input}
-                placeholder="Danh mục (Cà phê / Trà trái cây / Matcha)"
-                placeholderTextColor="#7A827B"
-                value={category}
-                onChangeText={setCategory}
-              />
-
-              <TextInput
-                style={styles.input}
-                placeholder="Nhãn (BÁN CHẠY / MÓN MÙA HÈ / để trống)"
-                placeholderTextColor="#7A827B"
-                value={badge}
-                onChangeText={setBadge}
-              />
-
-              <TextInput
-                style={styles.input}
-                placeholder="Ảnh (VD: matcha.jpg hoặc link https://...)"
-                placeholderTextColor="#7A827B"
-                value={image}
-                onChangeText={setImage}
-              />
+              <Text style={styles.modalTitle}>{editingDrink ? 'Sửa đồ uống' : 'Thêm đồ uống'}</Text>
+              <TextInput style={styles.input} placeholder="Tên món" placeholderTextColor="#7A827B" value={name} onChangeText={setName} />
+              <TextInput style={styles.input} placeholder="Mô tả (VD: Trà đen · Đào · Sả)" placeholderTextColor="#7A827B" value={subtitle} onChangeText={setSubtitle} />
+              <TextInput style={styles.input} placeholder="Giá (VD: 45000)" placeholderTextColor="#7A827B" keyboardType="number-pad" value={price} onChangeText={setPrice} />
+              <TextInput style={styles.input} placeholder="Danh mục (Cà phê / Trà trái cây / Matcha)" placeholderTextColor="#7A827B" value={category} onChangeText={setCategory} />
+              <TextInput style={styles.input} placeholder="Nhãn (BÁN CHẠY / MÓN MÙA HÈ / để trống)" placeholderTextColor="#7A827B" value={badge} onChangeText={setBadge} />
+              <TextInput style={styles.input} placeholder="Ảnh (VD: matcha.jpg hoặc link https://...)" placeholderTextColor="#7A827B" value={image} onChangeText={setImage} />
 
               <View style={styles.mediaBtnRow}>
                 <TouchableOpacity style={styles.pickBtn} onPress={takePhotoWithCamera}>
                   <Ionicons name="camera-outline" size={16} color="#173324" />
                   <Text style={styles.pickBtnText}>Chụp ảnh</Text>
                 </TouchableOpacity>
-
                 <TouchableOpacity style={styles.pickBtn} onPress={pickImageFromDevice}>
                   <Ionicons name="image-outline" size={16} color="#173324" />
                   <Text style={styles.pickBtnText}>Thư viện</Text>
@@ -831,24 +574,14 @@ export default function MenuScreen() {
               <View style={styles.gallerySection}>
                 <View style={styles.galleryHeader}>
                   <Text style={styles.galleryTitle}>Ảnh phụ của món ({gallery.length})</Text>
-                  <TouchableOpacity
-                    style={styles.addGalleryBtn}
-                    onPress={addGalleryImageFromDevice}
-                  >
+                  <TouchableOpacity style={styles.addGalleryBtn} onPress={addGalleryImageFromDevice}>
                     <Ionicons name="image-outline" size={14} color="#173324" />
                     <Text style={styles.addGalleryText}>Thư viện</Text>
                   </TouchableOpacity>
                 </View>
 
                 <View style={styles.galleryInputRow}>
-                  <TextInput
-                    style={styles.galleryInput}
-                    placeholder="Viết tay tên ảnh phụ (VD: matcha1.jpg) hoặc link..."
-                    placeholderTextColor="#7A827B"
-                    value={galleryInput}
-                    onChangeText={setGalleryInput}
-                    onSubmitEditing={addGalleryByText}
-                  />
+                  <TextInput style={styles.galleryInput} placeholder="Viết tay tên ảnh phụ (VD: matcha1.jpg) hoặc link..." placeholderTextColor="#7A827B" value={galleryInput} onChangeText={setGalleryInput} onSubmitEditing={addGalleryByText} />
                   <TouchableOpacity style={styles.galleryAddTextBtn} onPress={addGalleryByText}>
                     <Text style={styles.galleryAddTextBtnLabel}>Thêm</Text>
                   </TouchableOpacity>
@@ -857,32 +590,17 @@ export default function MenuScreen() {
                 {gallery.length > 0 ? (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     {gallery.map((imgItem, idx) => {
-                      const previewUri =
-                        imgItem.startsWith('http') ||
-                        imgItem.startsWith('data:') ||
-                        imgItem.startsWith('file://')
-                          ? imgItem
-                          : undefined;
-
+                      const previewUri = imgItem.startsWith('http') || imgItem.startsWith('data:') || imgItem.startsWith('file://') ? imgItem : undefined;
                       return (
                         <View key={`${idx}-${imgItem.slice(0, 16)}`} style={styles.galleryItemWrap}>
                           {previewUri ? (
-                            <Image
-                              source={{ uri: previewUri }}
-                              style={styles.galleryThumb}
-                              resizeMode="cover"
-                            />
+                            <Image source={{ uri: previewUri }} style={styles.galleryThumb} resizeMode="cover" />
                           ) : (
                             <View style={[styles.galleryThumb, styles.galleryKeyBox]}>
-                              <Text style={styles.galleryKeyText} numberOfLines={2}>
-                                {imgItem}
-                              </Text>
+                              <Text style={styles.galleryKeyText} numberOfLines={2}>{imgItem}</Text>
                             </View>
                           )}
-                          <TouchableOpacity
-                            style={styles.removeGalleryBtn}
-                            onPress={() => removeGalleryImage(idx)}
-                          >
+                          <TouchableOpacity style={styles.removeGalleryBtn} onPress={() => removeGalleryImage(idx)}>
                             <Ionicons name="close" size={13} color="#FFFFFF" />
                           </TouchableOpacity>
                         </View>
@@ -895,89 +613,71 @@ export default function MenuScreen() {
               </View>
 
               {image ? (
-                <Image
-                  source={{
-                    uri: image.startsWith('http') || image.startsWith('data:') ? image : undefined,
-                  }}
-                  style={styles.previewImg}
-                  resizeMode="cover"
-                />
+                <Image source={{ uri: image.startsWith('http') || image.startsWith('data:') ? image : undefined }} style={styles.previewImg} resizeMode="cover" />
               ) : null}
             </ScrollView>
 
             <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.cancelBtn]}
-                onPress={() => setFormVisible(false)}
-              >
+              <TouchableOpacity style={[styles.actionBtn, styles.cancelBtn]} onPress={() => setFormVisible(false)}>
                 <Text style={styles.cancelText}>Hủy</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.saveBtn]}
-                onPress={handleSaveDrink}
-                disabled={saving}
-              >
+              <TouchableOpacity style={[styles.actionBtn, styles.saveBtn]} onPress={handleSaveDrink} disabled={saving}>
                 <Text style={styles.saveText}>{saving ? 'Đang lưu...' : 'Lưu'}</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
-      {/* --- HẾT PHẦN 16 --- */}
 
-      {/* ======================================================================
-          17. MODAL NHẬP THÔNG TIN GIAO HÀNG KHI ĐẶT MÓN
-         ====================================================================== */}
+      {/* 17. MODAL CHI TIẾT MÓN (TỪ TRANG CHỦ) & GIAO HÀNG */}
+      <Modal visible={Boolean(detailDrink)} transparent animationType="fade" onRequestClose={() => setDetailDrink(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            {detailDrink ? (
+              <>
+                <Text style={styles.modalTitle}>{detailDrink.name}</Text>
+                <Text style={styles.subTitle}>{detailDrink.category || 'Đồ uống'} · {Number(detailDrink.price || 0).toLocaleString('vi-VN')}đ</Text>
+                {detailDrink.subtitle || detailDrink.description ? (
+                  <Text style={styles.galleryEmptyText}>{detailDrink.subtitle || detailDrink.description}</Text>
+                ) : null}
+                <View style={styles.modalActions}>
+                  <TouchableOpacity style={[styles.actionBtn, styles.cancelBtn]} onPress={() => setDetailDrink(null)}>
+                    <Text style={styles.cancelText}>Đóng</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.actionBtn, styles.saveBtn]} onPress={() => { const target = detailDrink; setDetailDrink(null); handleOrder(target, 1); }}>
+                    <Text style={styles.saveText}>Thêm vào giỏ</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
       <OrderCheckoutModal
         visible={Boolean(pendingOrder)}
         drink={pendingOrder?.item || null}
         qty={pendingOrder?.qty || 1}
         options={pendingOrder?.options}
-        defaultInfo={{
-          recipientName: user?.name || '',
-          phone: (user as any)?.phone || '',
-          address: user?.address || '',
-        }}
+        defaultInfo={{ recipientName: user?.name || '', phone: (user as any)?.phone || '', address: user?.address || '' }}
         submitting={placingOrder}
         onClose={() => setPendingOrder(null)}
         onConfirmOrder={submitOrderWithDelivery}
       />
-      {/* --- HẾT PHẦN 17 --- */}
 
-      {/* ======================================================================
-          17B. MODAL THÊM DANH MỤC, HỘP THOẠI TÙY CHỈNH & TOAST
-         ====================================================================== */}
+      {/* 17B. MODAL DANH MỤC, DIALOG & TOAST */}
       {isAdmin ? (
-        <Modal
-          animationType="fade"
-          transparent
-          visible={catModalVisible}
-          onRequestClose={() => setCatModalVisible(false)}
-        >
+        <Modal animationType="fade" transparent visible={catModalVisible} onRequestClose={() => setCatModalVisible(false)}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>Thêm danh mục mới</Text>
-              <Text style={styles.subTitle}>
-                Đồng bộ giữa Trang chủ và Thực đơn. Khi thêm món thuộc danh mục này lên MongoDB, danh mục sẽ tự có trên database.
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="VD: Trà sữa, Soda, Nước ép..."
-                placeholderTextColor="#7A827B"
-                value={newCatName}
-                onChangeText={setNewCatName}
-              />
+              <Text style={styles.subTitle}>Đồng bộ giữa Trang chủ và Thực đơn. Khi thêm món thuộc danh mục này lên MongoDB, danh mục sẽ tự có trên database.</Text>
+              <TextInput style={styles.input} placeholder="VD: Trà sữa, Soda, Nước ép..." placeholderTextColor="#7A827B" value={newCatName} onChangeText={setNewCatName} />
               <View style={styles.modalActions}>
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.cancelBtn]}
-                  onPress={() => setCatModalVisible(false)}
-                >
+                <TouchableOpacity style={[styles.actionBtn, styles.cancelBtn]} onPress={() => setCatModalVisible(false)}>
                   <Text style={styles.cancelText}>Hủy</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.saveBtn]}
-                  onPress={handleAddCategory}
-                >
+                <TouchableOpacity style={[styles.actionBtn, styles.saveBtn]} onPress={handleAddCategory}>
                   <Text style={styles.saveText}>Thêm</Text>
                 </TouchableOpacity>
               </View>
@@ -995,23 +695,11 @@ export default function MenuScreen() {
               </View>
               <Text style={styles.dialogTag}>{dialog.tag}</Text>
             </View>
-
             <Text style={styles.dialogTitle}>{dialog.title}</Text>
             <Text style={styles.dialogMsg}>{dialog.message}</Text>
-
             <View style={styles.dialogBtnRow}>
               {dialog.buttons.map((btn, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  style={[
-                    styles.dialogBtn,
-                    btn.variant === 'secondary' ? styles.dialogBtnSec : styles.dialogBtnPri,
-                  ]}
-                  onPress={() => {
-                    setDialog((prev) => ({ ...prev, visible: false }));
-                    btn.onPress?.();
-                  }}
-                >
+                <TouchableOpacity key={idx} style={[styles.dialogBtn, btn.variant === 'secondary' ? styles.dialogBtnSec : styles.dialogBtnPri]} onPress={() => { setDialog((prev) => ({ ...prev, visible: false })); btn.onPress?.(); }}>
                   <Text style={styles.dialogBtnText}>{btn.text}</Text>
                 </TouchableOpacity>
               ))}
@@ -1021,21 +709,18 @@ export default function MenuScreen() {
       </Modal>
 
       {toastText ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[styles.bottomToast, { transform: [{ translateY: toastAnim }] }]}
-        >
+        <Animated.View pointerEvents="none" style={[styles.bottomToast, { transform: [{ translateY: toastAnim }] }]}>
           <Ionicons name="sparkles-outline" size={16} color="#D8F275" />
-          <Text style={styles.bottomToastText} numberOfLines={2}>
-            {toastText}
-          </Text>
+          <Text style={styles.bottomToastText} numberOfLines={2}>{toastText}</Text>
         </Animated.View>
       ) : null}
-      {/* --- HẾT PHẦN 17B --- */}
     </SafeAreaView>
   );
 }
 
+// ============================================================================
+// 18. STYLES (GOM GỌN)
+// ============================================================================
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAF8F3' },
   scroll: { paddingHorizontal: 18, paddingBottom: 28 },
@@ -1048,6 +733,7 @@ const styles = StyleSheet.create({
   cartBtnText: { color: '#183526', fontWeight: '700', fontSize: 13 },
   addBtn: { backgroundColor: '#173324', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14 },
   addBtnText: { color: '#DDF268', fontWeight: '700', fontSize: 13 },
+
   searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 14, height: 46, borderWidth: 1, borderColor: '#EAE6DD', marginBottom: 14 },
   searchInput: { flex: 1, marginLeft: 8, fontSize: 14, color: '#173324' },
   catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
@@ -1055,26 +741,14 @@ const styles = StyleSheet.create({
   catChipActive: { backgroundColor: '#173324', borderColor: '#173324' },
   catText: { fontSize: 13, fontWeight: '600', color: '#173324' },
   catTextActive: { color: '#FFFFFF' },
-  addCatChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#DDF268',
-    borderWidth: 1,
-    borderColor: '#173324',
-  },
-  addCatText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#173324',
-  },
+  addCatChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: '#DDF268', borderWidth: 1, borderColor: '#173324' },
+  addCatText: { fontSize: 13, fontWeight: '700', color: '#173324' },
+
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 17, fontWeight: '800', color: '#173324' },
   countText: { fontSize: 12, color: '#7A827B', fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalCard: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: '88%' },
   modalTitle: { fontSize: 19, fontWeight: '800', color: '#173324', marginBottom: 12 },
@@ -1082,6 +756,7 @@ const styles = StyleSheet.create({
   mediaBtnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   pickBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: '#E7EEDB', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   pickBtnText: { fontSize: 12, fontWeight: '700', color: '#173324' },
+
   gallerySection: { marginBottom: 12, padding: 10, borderRadius: 12, backgroundColor: '#FAF8F3', borderWidth: 1, borderColor: '#EAE6DD' },
   galleryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   galleryTitle: { fontSize: 13, fontWeight: '700', color: '#173324' },
@@ -1098,12 +773,14 @@ const styles = StyleSheet.create({
   removeGalleryBtn: { position: 'absolute', top: -5, right: -5, width: 20, height: 20, borderRadius: 10, backgroundColor: '#C62828', alignItems: 'center', justifyContent: 'center' },
   galleryEmptyText: { fontSize: 12, color: '#7A827B', fontStyle: 'italic' },
   previewImg: { width: '100%', height: 140, borderRadius: 12, marginBottom: 10 },
+
   modalActions: { flexDirection: 'row', gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#EAE6DD' },
   actionBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
   cancelBtn: { backgroundColor: '#EAE6DD' },
   cancelText: { color: '#173324', fontWeight: '700' },
   saveBtn: { backgroundColor: '#173324' },
   saveText: { color: '#DDF268', fontWeight: '800' },
+
   dialogOverlay: { flex: 1, backgroundColor: 'rgba(24, 53, 38, 0.36)', justifyContent: 'center', padding: 22 },
   dialogCard: { backgroundColor: '#FBF9F2', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E7E5DA' },
   dialogTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
@@ -1116,6 +793,7 @@ const styles = StyleSheet.create({
   dialogBtnPri: { backgroundColor: '#D8F275' },
   dialogBtnSec: { backgroundColor: '#EFECE3' },
   dialogBtnText: { fontSize: 14, fontWeight: '700', color: '#183526' },
+
   bottomToast: { position: 'absolute', left: 16, right: 16, bottom: 24, backgroundColor: '#183526', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   bottomToastText: { flex: 1, color: '#FAF8F3', fontSize: 13, fontWeight: '600' },
 });
