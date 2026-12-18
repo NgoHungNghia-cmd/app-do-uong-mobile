@@ -21,6 +21,7 @@ app.use('/api/drinks/:drinkId/reviews', (req, res, next) => {
   next();
 }, reviewsRoutes);
 
+app.use('/api/reviews', reviewsRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/drinks', drinkRoutes);
 app.use('/api/orders', orderRoutes);
