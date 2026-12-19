@@ -69,4 +69,4 @@ cd MyApp
 npx eas-cli build -p android --profile preview
 ## Cấu trúc thư mục
 
-md             # Tài liệu giới thiệu dự án
+
