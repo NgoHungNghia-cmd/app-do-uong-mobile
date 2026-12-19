@@ -67,6 +67,6 @@ node server.js
 # 3. Build file APK mới bằng EAS (Android)
 cd MyApp
 npx eas-cli build -p android --profile preview
-## Cấu trúc thư mục
+
 
 
